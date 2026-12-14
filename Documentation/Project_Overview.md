@@ -208,7 +208,6 @@ The API sends one anonymous row per customer (status, gender, birth date, enroll
 ### What you need installed
 
 - .NET 10 SDK (pinned in `global.json`)
-- .NET 8 SDK (the database project pins it in `src/DB/CustomerManagement/global.json`; don't remove it)
 - Node.js 22, 24 or 26 with npm
 - Docker Desktop
 - A trusted dev certificate, once per machine: `dotnet dev-certs https --trust`

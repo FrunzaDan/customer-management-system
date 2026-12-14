@@ -12,7 +12,6 @@ The `CustomerManagement` SQL Server database, as an SSDT project under `src/DB/C
   - `Product`, `CustomerPurchase`.
 - `StoredProcedures/` — procs named `<Entity>_<Verb>`, for example `Customer_List`, `CustomerPurchase_Create` and `Report_GetCustomerInsights`.
 - `Scripts/PostDeployment/` — `PostDeployment.sql` `:r`-includes `Seed_Merchant.sql` and `Seed_Product.sql`.
-- `global.json` — pins the .NET 8 SDK for this project. Keep it.
 
 ## How it works
 

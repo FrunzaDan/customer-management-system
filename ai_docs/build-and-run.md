@@ -41,6 +41,21 @@ docker run -e "ACCEPT_EULA=1" -e "MSSQL_SA_PASSWORD=MyStrongPassw0rd?" \
 
 - Username `TestMerchantID`, password `Merchant123`.
 
+### When `run.sh` stops with an error
+
+It checks the usual problems first and says what to do. Problems that waiting can't fix
+fail in seconds instead of after the 180 s deploy timeout:
+
+- **.NET SDK missing:** names the version `global.json` needs, the installed SDKs and the download page.
+- **Port taken** (API, Angular dev server or SQL): checked before anything starts; names the process holding it (usually a leftover run, so `kill <pid>`).
+- **Docker Desktop missing or slow to start:** says so instead of hanging.
+- **Container created with another SA password** (it's shared with the sibling apps): offers `SQL_SA_PASSWORD='…' ./run.sh`, or `docker rm -f sqlserver && ./run.sh`, which deletes every app's database.
+- **Container stops while SQL Server starts:** prints its last log lines (usually too little Docker memory: give it at least 2 GB).
+- **Deploy or API failure:** prints the end of `.run/sqlpackage.log` or `.run/api.log`.
+- **Changed `package-lock.json`** (e.g. after a `git pull`): reinstalls the npm packages before starting Angular.
+
+`Ctrl+C` stops the API and the dev server.
+
 ## Gotchas / conventions
 
 - **One-time setup:** `dotnet dev-certs https --trust`.
@@ -48,6 +63,5 @@ docker run -e "ACCEPT_EULA=1" -e "MSSQL_SA_PASSWORD=MyStrongPassw0rd?" \
 - **Node SSR `AbortError`s:** Node doesn't read the keychain. That's why `run.sh` step 4 exists.
 - **Pinned versions:**
   - `sqlpackage` is pinned; don't bump it without checking the installed .NET runtime.
-  - `src/DB/CustomerManagement/global.json` pins .NET 8. Keep it.
 - **Formatting:** Prettier (`npm run format`, `npm run format:check`), configured the same in all three apps.
 - The `sa` password is a local-dev credential only.

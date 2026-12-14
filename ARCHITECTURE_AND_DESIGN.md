@@ -119,7 +119,7 @@ Build-wide settings in `Directory.Build.props`: `net10.0`, nullable warnings as 
 
 ### Database project
 
-`CustomerManagement.sqlproj` (`Microsoft.Build.Sql` 2.3.0, Azure SQL schema provider) holds six tables and 20 stored procedures. `PostDeployment.sql` `:r`-includes two idempotent seed scripts. A nested `global.json` pins the database project to the .NET 8 SDK.
+`CustomerManagement.sqlproj` (`Microsoft.Build.Sql` 2.4.0, Azure SQL schema provider) holds six tables and 20 stored procedures. `PostDeployment.sql` `:r`-includes two idempotent seed scripts. It builds with the SDK from the repo-root `global.json`, like the API.
 
 ### UI
 
@@ -593,7 +593,7 @@ Expected outcomes are `(Result, Message)` rows. Unexpected SQL errors are re-thr
 | Environment variables | standard binding; `run.sh` sets `ConnectionStrings__Docker` and `ASPNETCORE_ENVIRONMENT=Development`, and `NODE_EXTRA_CA_CERTS` for SSR |
 | `UI/src/environments/environment.ts` | `apiUrl` and the email/phone/username regexes — one file, no per-environment variants |
 | `run.sh` variables | `SQL_IMAGE`, `SQL_CONTAINER_NAME`, `SQL_SA_PASSWORD`, `SQL_PORT`, `SQL_PLATFORM`, `SQL_DATABASE`, `API_URL` |
-| `global.json` (root) | .NET SDK 10.0.x and the Microsoft Testing Platform runner; `src/DB/CustomerManagement/global.json` pins .NET 8 for the SQL project |
+| `global.json` (root) | .NET SDK 10.0.x and the Microsoft Testing Platform runner; the SQL project uses it too |
 
 - **Validation:** `AuthOptions` and `DatabaseOptions` are validated at startup.
 - **Secrets:** `appsettings.json` is committed with a development connection string (including the container's `sa` password) and a placeholder JWT key. Production secret management is not implemented.

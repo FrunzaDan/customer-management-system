@@ -31,8 +31,7 @@ Customer Management System is a full-stack web app that lets a merchant manage c
 
 Before running this project, ensure you have the following installed:
 
-- .NET 10 SDK (10.0.401 or newer, pinned in `global.json`)
-- .NET 8 SDK (the database project's `src/DB/CustomerManagement/global.json` pins it for the SQL build tooling)
+- .NET 10 SDK (10.0.405 or newer, pinned in `global.json`)
 - Node.js `^22.22.3`, `^24.15.0` or `>=26` with npm
 - Docker Desktop (runs the SQL Server container)
 - A trusted ASP.NET Core dev certificate: `dotnet dev-certs https --trust` (once per machine)

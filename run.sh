@@ -39,6 +39,11 @@ if [[ -z "${API_URL:-}" ]] && [[ -f "$API_LAUNCH_SETTINGS" ]]; then
   DEFAULT_API_URL="${DEFAULT_API_URL:-https://localhost:7145}"
 fi
 API_URL="${API_URL:-$DEFAULT_API_URL}"
+API_PORT="${API_URL##*:}"
+API_PORT="${API_PORT%%/*}"
+# The dev server port from angular.json ("serve" options), 4200 being Angular's default.
+UI_PORT="$(sed -nE 's/.*"port"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$UI_DIR/angular.json" 2>/dev/null | head -1 || true)"
+UI_PORT="${UI_PORT:-4200}"
 API_LOG="$RUN_DIR/api.log"
 API_PID=""
 
@@ -49,14 +54,59 @@ cleanup() {
     wait "$API_PID" 2>/dev/null || true
   fi
 }
-trap cleanup EXIT INT TERM
+# HUP too: closing the terminal window must not leave the API running in the background.
+trap cleanup EXIT INT TERM HUP
 
 # Pure-bash TCP probe (no nc/lsof dependency) so a stale process left over from a
 # crashed previous run, or an unrelated service, fails fast with a clear message
-# instead of a confusing error from deep inside docker/dotnet.
+# instead of a confusing error from deep inside docker/dotnet. Both loopback addresses:
+# Kestrel listens on 127.0.0.1 and ::1, but the Angular dev server only on ::1.
 port_in_use() {
-  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && { exec 3<&- 3>&-; return 0; }
+  local host
+  for host in 127.0.0.1 ::1; do
+    if (exec 3<>"/dev/tcp/$host/$1") 2>/dev/null; then
+      return 0
+    fi
+  done
   return 1
+}
+
+# Lists what is listening on a port, so an error can say what to stop.
+port_owner() {
+  if command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print "    pid " $2 " (" $1 ")" }' | sort -u
+  fi
+}
+
+fail_port_in_use() {
+  echo "Port $1 (needed for the $2) is already in use by:" >&2
+  port_owner "$1" >&2
+  echo "Usually that's a leftover from an earlier run.sh: stop it with 'kill <pid>' and re-run." >&2
+  echo "If something else needs that port, stop it first." >&2
+  exit 1
+}
+
+# Shows the end of a log, so a failure explains itself without opening the file.
+show_log_tail() {
+  echo "---- last lines of $1 ----" >&2
+  tail -n "${2:-20}" "$1" >&2 || true
+  echo "---- full log: $1 ----" >&2
+}
+
+# The SA password the existing container was created with (empty if it has none set).
+container_sa_password() {
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$SQL_CONTAINER_NAME" 2>/dev/null |
+    sed -nE 's/^(MSSQL_SA_PASSWORD|SA_PASSWORD)=//p' | head -1
+}
+
+fail_sa_password() {
+  echo "SQL Server in the '$SQL_CONTAINER_NAME' container doesn't accept the SA password this script uses." >&2
+  echo "The container was probably created with a different password, e.g. by another project." >&2
+  echo "Fix it one of two ways:" >&2
+  echo "  - Re-run with the container's password:  SQL_SA_PASSWORD='<its password>' ./run.sh" >&2
+  echo "  - Or recreate the container. This deletes its databases, including the sibling apps' ones:" >&2
+  echo "      docker rm -f $SQL_CONTAINER_NAME && ./run.sh" >&2
+  exit 1
 }
 
 echo "==> [1/7] Checking prerequisites"
@@ -73,6 +123,28 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   exit 1
 fi
 
+# global.json pins the .NET SDK. Without a matching one every dotnet command fails with a
+# vague "A compatible .NET SDK was not found" (and 'dotnet --version' prints the installed
+# SDKs instead of one version), so check up front and say what to install.
+if ! sdk_version="$(cd "$ROOT_DIR" && dotnet --version 2>/dev/null)" ||
+  [[ ! "$sdk_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*$ ]]; then
+  required_sdk="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$ROOT_DIR/global.json" | head -1)"
+  echo "This repo needs the .NET SDK $required_sdk or a later ${required_sdk%.*}.x (see global.json), and it isn't installed." >&2
+  echo "Installed SDKs:" >&2
+  dotnet --list-sdks 2>/dev/null | sed 's/^/  /' >&2
+  echo "Download: https://dotnet.microsoft.com/download/dotnet/${required_sdk%.*}" >&2
+  exit 1
+fi
+
+# Checked now rather than at their own steps, so a leftover from an earlier run fails in
+# seconds instead of after the database deploy.
+if port_in_use "$API_PORT"; then
+  fail_port_in_use "$API_PORT" "API"
+fi
+if port_in_use "$UI_PORT"; then
+  fail_port_in_use "$UI_PORT" "Angular dev server"
+fi
+
 # The API only listens on HTTPS; without a trusted dev certificate the browser refuses
 # its calls before they ever reach it.
 if ! dotnet dev-certs https --check --trust >/dev/null 2>&1; then
@@ -86,7 +158,10 @@ if ! docker info >/dev/null 2>&1; then
   echo "    Docker daemon is not running."
   if [[ "$(uname -s)" == "Darwin" ]]; then
     echo "    Starting Docker Desktop..."
-    open -a Docker
+    if ! open -a Docker 2>/dev/null; then
+      echo "Couldn't start Docker Desktop. Is it installed? https://www.docker.com/products/docker-desktop/" >&2
+      exit 1
+    fi
   else
     echo "    Please start Docker manually and re-run this script." >&2
     exit 1
@@ -103,7 +178,8 @@ if ! docker info >/dev/null 2>&1; then
   done
 
   if ! docker info >/dev/null 2>&1; then
-    echo "Docker did not become ready in time." >&2
+    echo "Docker did not become ready within 2 minutes." >&2
+    echo "Open Docker Desktop, wait until it says it's running, then re-run this script." >&2
     exit 1
   fi
 fi
@@ -111,27 +187,51 @@ echo "    Docker is running."
 
 echo "==> [3/7] Checking SQL Server container ('$SQL_CONTAINER_NAME')"
 if container_state=$(docker inspect -f '{{.State.Running}}' "$SQL_CONTAINER_NAME" 2>/dev/null); then
+  # The container is shared with the sibling apps; if one of them created it with another
+  # password, every deploy attempt below would fail the same way for minutes.
+  existing_password="$(container_sa_password)"
+  if [[ -n "$existing_password" && "$existing_password" != "$SQL_SA_PASSWORD" ]]; then
+    fail_sa_password
+  fi
   if [[ "$container_state" == "true" ]]; then
     echo "    Container already running."
   else
     echo "    Container exists but is stopped, starting it..."
-    docker start "$SQL_CONTAINER_NAME" >/dev/null
+    if ! start_error="$(docker start "$SQL_CONTAINER_NAME" 2>&1 >/dev/null)"; then
+      echo "Couldn't start the '$SQL_CONTAINER_NAME' container:" >&2
+      echo "  $start_error" >&2
+      if [[ "$start_error" == *"already allocated"* || "$start_error" == *"address already in use"* ]]; then
+        echo "Port $SQL_PORT is taken. Other containers publishing it:" >&2
+        docker ps --filter "publish=$SQL_PORT" --format '    {{.Names}} ({{.Image}})' >&2
+        port_owner "$SQL_PORT" >&2
+        echo "Stop that ('docker stop <name>', or quit the local SQL Server), then re-run." >&2
+      fi
+      exit 1
+    fi
   fi
 else
   if port_in_use "$SQL_PORT"; then
-    echo "Port $SQL_PORT is already in use by something other than the '$SQL_CONTAINER_NAME' container." >&2
+    echo "Port $SQL_PORT is already in use by something other than the '$SQL_CONTAINER_NAME' container:" >&2
+    docker ps --filter "publish=$SQL_PORT" --format '    container {{.Names}} ({{.Image}})' >&2
+    port_owner "$SQL_PORT" >&2
     echo "Stop whatever is using it, or set SQL_PORT to a different port and re-run." >&2
     exit 1
   fi
   echo "    Container not found, pulling image and creating it..."
-  docker pull "$SQL_IMAGE"
-  docker run \
+  if ! docker pull --platform "$SQL_PLATFORM" "$SQL_IMAGE"; then
+    echo "Couldn't download $SQL_IMAGE. Check your internet connection and that Docker can reach mcr.microsoft.com, then re-run." >&2
+    exit 1
+  fi
+  if ! docker run \
     -e "ACCEPT_EULA=1" \
     -e "MSSQL_SA_PASSWORD=$SQL_SA_PASSWORD" \
     -p "$SQL_PORT:1433" \
     --name "$SQL_CONTAINER_NAME" \
     --platform "$SQL_PLATFORM" \
-    -d "$SQL_IMAGE" >/dev/null
+    -d "$SQL_IMAGE" >/dev/null; then
+    echo "Couldn't create the '$SQL_CONTAINER_NAME' container (Docker's error is above)." >&2
+    exit 1
+  fi
 fi
 
 mkdir -p "$RUN_DIR"
@@ -150,13 +250,16 @@ if command -v sqlpackage >/dev/null 2>&1 && ! sqlpackage /Version >/dev/null 2>&
 fi
 if ! command -v sqlpackage >/dev/null 2>&1; then
   echo "    sqlpackage not found, installing as a global dotnet tool..."
-  dotnet tool install -g microsoft.sqlpackage --version "$SQLPACKAGE_VERSION"
+  if ! dotnet tool install -g microsoft.sqlpackage --version "$SQLPACKAGE_VERSION"; then
+    echo "Couldn't install sqlpackage $SQLPACKAGE_VERSION. It downloads from nuget.org, so check your internet connection." >&2
+    exit 1
+  fi
 fi
 
-(
-  cd "$DB_DIR"
-  dotnet build "$DB_PROJ" --configuration Debug
-)
+if ! (cd "$DB_DIR" && dotnet build "$DB_PROJ" --configuration Debug); then
+  echo "The database project ($DB_PROJ) failed to build; the SQL error is above." >&2
+  exit 1
+fi
 
 echo "==> [5/7] Deploying database schema (retrying until SQL Server accepts connections)"
 # Azure SQL Edge doesn't ship sqlcmd/mssql-tools inside the container, so instead of
@@ -180,6 +283,23 @@ while [[ "$elapsed" -lt "$max_elapsed" ]]; do
     published=1
     break
   fi
+  # Waiting longer can't fix these two, so stop now instead of after the full timeout.
+  if [[ "$(docker inspect -f '{{.State.Running}}' "$SQL_CONTAINER_NAME" 2>/dev/null)" != "true" ]]; then
+    echo
+    echo "The '$SQL_CONTAINER_NAME' container stopped while SQL Server was starting. Its last log lines:" >&2
+    docker logs --tail 25 "$SQL_CONTAINER_NAME" >&2 2>&1 || true
+    echo "Common causes: Docker Desktop has less than 2 GB of memory (Settings > Resources)," >&2
+    echo "or the image doesn't match this CPU (SQL_PLATFORM is $SQL_PLATFORM)." >&2
+    echo "Fix it, then re-run; the script starts the container again." >&2
+    exit 1
+  fi
+  # A wrong password. While SQL Server upgrades its system databases on first start it also
+  # refuses logins, but says why ("Reason: Server is in script upgrade mode"), so that
+  # keeps waiting.
+  if grep -q "Login failed for user 'sa'" "$PUBLISH_LOG" && ! grep -qiE "Reason: Server is|upgrade mode|recovery" "$PUBLISH_LOG"; then
+    echo
+    fail_sa_password
+  fi
   # Base delay plus random jitter so retries aren't in lockstep and the wait is
   # visible instead of looking hung.
   delay=$(( 3 + RANDOM % 4 ))
@@ -190,20 +310,22 @@ done
 echo
 
 if [[ "$published" -ne 1 ]]; then
-  echo "Failed to publish database schema within ${max_elapsed}s. Last error:" >&2
-  tail -n 20 "$PUBLISH_LOG" >&2 || true
-  echo "Full log: $PUBLISH_LOG" >&2
+  echo "Failed to publish the database schema within ${max_elapsed}s." >&2
+  show_log_tail "$PUBLISH_LOG"
+  if grep -qiE "network-related|not accessible|connection refused" "$PUBLISH_LOG"; then
+    echo "SQL Server never accepted connections on port $SQL_PORT. Check the container with:" >&2
+    echo "  docker logs --tail 50 $SQL_CONTAINER_NAME" >&2
+  else
+    echo "SQL Server answered but the deploy failed: the error above says why (often a schema change)." >&2
+  fi
   exit 1
 fi
 echo "    Database schema is up to date."
 
 echo "==> [6/7] Starting API"
-API_PORT="${API_URL##*:}"
-API_PORT="${API_PORT%%/*}"
+# Checked in step 1 too; this catches something that took the port during the deploy.
 if port_in_use "$API_PORT"; then
-  echo "Port $API_PORT (needed for the API) is already in use." >&2
-  echo "Check for a leftover process from a previous run (or something else bound to it) and stop it, then re-run." >&2
-  exit 1
+  fail_port_in_use "$API_PORT" "API"
 fi
 
 : >"$API_LOG"
@@ -227,13 +349,16 @@ for _ in $(seq 1 30); do
 done
 
 if ! kill -0 "$API_PID" 2>/dev/null; then
-  echo "API process exited early, check $API_LOG" >&2
+  echo
+  echo "The API stopped while starting." >&2
+  show_log_tail "$API_LOG" 25
   exit 1
 fi
 
 if [[ "$api_ready" -ne 1 ]]; then
   echo
-  echo "API did not become reachable at $API_URL within 60s, check $API_LOG" >&2
+  echo "The API did not answer at $API_URL/health within 60s." >&2
+  show_log_tail "$API_LOG" 25
   exit 1
 fi
 
@@ -260,7 +385,14 @@ fi
 
 echo "==> [7/7] Starting Angular dev server and opening the browser (Ctrl+C stops both)..."
 cd "$UI_DIR"
-if [[ ! -d node_modules ]]; then
-  npm ci
+# npm writes node_modules/.package-lock.json on every install, so a package-lock.json newer
+# than it means the dependencies changed (e.g. after a git pull) and need reinstalling.
+if [[ ! -f node_modules/.package-lock.json || package-lock.json -nt node_modules/.package-lock.json ]]; then
+  echo "    Installing npm packages (package-lock.json changed since the last install)..."
+  if ! npm ci; then
+    echo "npm ci failed; the error above says why. Usually it's no internet connection, or a Node.js" >&2
+    echo "version Angular doesn't support (this machine has $(node --version))." >&2
+    exit 1
+  fi
 fi
 npm start -- --open

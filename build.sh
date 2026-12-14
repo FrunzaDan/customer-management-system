@@ -34,6 +34,19 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   exit 1
 fi
 
+# global.json pins the .NET SDK. Without a matching one every dotnet command fails with a
+# vague "A compatible .NET SDK was not found" (and 'dotnet --version' prints the installed
+# SDKs instead of one version), so check up front and say what to install.
+if ! sdk_version="$(cd "$ROOT_DIR" && dotnet --version 2>/dev/null)" ||
+  [[ ! "$sdk_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*$ ]]; then
+  required_sdk="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$ROOT_DIR/global.json" | head -1)"
+  echo "This repo needs the .NET SDK $required_sdk or a later ${required_sdk%.*}.x (see global.json), and it isn't installed." >&2
+  echo "Installed SDKs:" >&2
+  dotnet --list-sdks 2>/dev/null | sed 's/^/  /' >&2
+  echo "Download: https://dotnet.microsoft.com/download/dotnet/${required_sdk%.*}" >&2
+  exit 1
+fi
+
 echo "==> [2/7] Restoring .NET solution"
 dotnet restore "$API_SLN"
 
