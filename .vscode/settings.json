@@ -5,8 +5,18 @@
     "editor.defaultFormatter": "esbenp.prettier-vscode",
     "editor.formatOnSave": true
   },
+  "[csharp]": {
+    "editor.defaultFormatter": "ms-dotnettools.csharp",
+    "editor.formatOnSave": true
+  },
   // Only format where a Prettier config exists (src/UI/), so root JSON keeps its own style.
   "prettier.requireConfig": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  // HTML too: angular-eslint lints the templates.
+  "eslint.validate": ["javascript", "typescript", "html"],
+  "eslint.workingDirectories": ["src/UI"],
   "dotnet.defaultSolution": "src/API/CustomerManagementSystemApi/CustomerManagementSystem.slnx",
   "files.watcherExclude": {
     "**/node_modules/**": true,
