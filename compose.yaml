@@ -1,0 +1,50 @@
+# The local development database: Microsoft's Azure SQL Database container, which runs natively on
+# x64 and ARM64 (Windows with WSL2, Linux, macOS). For development only, never for production.
+#
+# This file is identical in customer-management-system, employee-management-system and
+# imalo-education-webapp. They share this one container; each app has its own database in it.
+# Keep the three copies the same: Compose recreates the container when they differ.
+#
+#   docker compose up -d --wait    start it (./run.sh does this for you)
+#   docker compose stop            stop it; the data stays
+#   docker compose down            remove the container; the data stays in the volume
+#   docker compose down --volumes  delete the databases of ALL THREE apps and start over
+name: ${SQL_CONTAINER_NAME:-azure-sql-dev}
+
+services:
+  sql:
+    container_name: ${SQL_CONTAINER_NAME:-azure-sql-dev}
+    # Pinned by digest (engine 18.0.256.6210): Microsoft only publishes a "latest" tag, which changes over time.
+    image: ${SQL_IMAGE:-mcr.microsoft.com/mssql/azure-sql-db-server@sha256:a3591ad6a6b0e47e768de141cd211c0bef2bf0b739cec0ff21b777894d6b411a}
+    environment:
+      ACCEPT_EULA: "Y"
+      # A local-only credential, also in appsettings.json. It only takes effect when the volume is first created.
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:-MyStrongPassw0rd?}
+    ports:
+      # 127.0.0.1: only this computer can connect. Without it Docker opens the port to the whole network.
+      - "127.0.0.1:${SQL_PORT:-1433}:1433"
+    volumes:
+      - data:/var/opt/mssql
+    # SQL Server runs as a non-root user and needs no other privilege than this one.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # Ships with the image, which doesn't register it. SQL Server images don't have it: there, check the port.
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          if [ -x /opt/mssql/bin/container-healthcheck.sh ];
+          then /opt/mssql/bin/container-healthcheck.sh;
+          else : </dev/tcp/127.0.0.1/1433; fi
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+      retries: 12
+
+volumes:
+  # Named, so removing or updating the container keeps the databases.
+  data:

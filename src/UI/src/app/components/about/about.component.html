@@ -19,17 +19,17 @@
         <div class="card-body">
           <h2 class="card-title">Running it locally</h2>
           <p class="card-text">
-            The database is a containerized SQL Server (Azure SQL Edge, which
-            also runs natively on Apple Silicon). Started by hand, that's:
+            The database is a containerized SQL Server (Microsoft's Azure SQL
+            Database container, which runs natively on Windows, Linux and Apple
+            Silicon), defined in <code>compose.yaml</code>. Started by hand,
+            that's:
           </p>
           <pre
             class="code-block p-3 rounded"
             role="region"
             tabindex="0"
             aria-label="Docker commands"
-          ><code>docker pull mcr.microsoft.com/azure-sql-edge
-
-docker run -e "ACCEPT_EULA=1" -e "MSSQL_SA_PASSWORD=MyStrongPassw0rd?" -p 1433:1433 --name sqlserver --platform linux/arm64 -d mcr.microsoft.com/azure-sql-edge</code></pre>
+          ><code>docker compose up -d --wait</code></pre>
           <p class="card-text">
             On macOS and Linux the API always uses that container. On Windows it
             uses the container if it answers within 3 seconds, and otherwise
@@ -86,11 +86,11 @@ docker run -e "ACCEPT_EULA=1" -e "MSSQL_SA_PASSWORD=MyStrongPassw0rd?" -p 1433:1
             <li>
               <code>./run.sh</code> — the actual local dev environment. It makes
               sure Docker is running (starting Docker Desktop on macOS if
-              needed), starts the Azure SQL Edge container if it isn't already
-              up (pulling and creating it on first run), builds the database
-              project and publishes its schema straight into that container,
-              then launches the API in the background and the Angular dev server
-              in the foreground. <kbd>Ctrl+C</kbd> stops both.
+              needed), starts the Azure SQL Database container if it isn't
+              already up (pulling and creating it on first run), builds the
+              database project and publishes its schema straight into that
+              container, then launches the API in the background and the Angular
+              dev server in the foreground. <kbd>Ctrl+C</kbd> stops both.
             </li>
           </ul>
           <p class="card-text mb-0">

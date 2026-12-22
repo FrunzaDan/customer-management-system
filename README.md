@@ -22,7 +22,7 @@ Customer Management System is a full-stack web app that lets a merchant manage c
 
 - **Frontend:** Angular 22.2 (standalone components, signals, zoneless), SSR via `@angular/ssr` + Express, Bootstrap 5, TypeScript
 - **Backend:** ASP.NET Core Web API on .NET 10 (controllers), layered toward Clean Architecture: Domain ← BusinessLogic ← DataAccess, with WebAPI as the composition root
-- **Database / Storage:** SQL Server (Azure SQL Edge in Docker), ADO.NET with stored procedures only (no ORM), SSDT project deployed with `sqlpackage`
+- **Database / Storage:** SQL Server (Azure SQL Database container in Docker), ADO.NET with stored procedures only (no ORM), SSDT project deployed with `sqlpackage`
 - **Tooling & Other:** OpenAPI + Swagger UI, xUnit v3 + Moq (Microsoft Testing Platform), Vitest + jsdom, ESLint (angular-eslint), Prettier, .NET analyzers (latest-recommended) + dotnet format, Postman collection
 
 ---
@@ -33,7 +33,7 @@ Before running this project, ensure you have the following installed:
 
 - .NET 10 SDK (10.0.405 or newer, pinned in `global.json`)
 - Node.js `^22.22.3`, `^24.15.0` or `>=26` with npm
-- Docker Desktop (runs the SQL Server container)
+- Docker Desktop with 4 GB of memory, or Docker Engine with the Compose plugin on Linux (runs the SQL Server container). On Windows, use WSL2 and run the scripts inside it.
 - A trusted ASP.NET Core dev certificate: `dotnet dev-certs https --trust` (once per machine)
 
 `sqlpackage` is installed automatically as a global dotnet tool by `run.sh` if it is missing.
@@ -57,7 +57,7 @@ Everything works out of the box for local development. The relevant settings liv
 - `Auth` holds the JWT key, issuer, audience and token lifetime. The key is a placeholder for local use only.
 - `Cors:AllowedOrigins` allows the Angular dev server on port 4204.
 
-`run.sh` reads these environment variables if you need to override the defaults: `SQL_SA_PASSWORD`, `SQL_PORT`, `SQL_CONTAINER_NAME`, `SQL_IMAGE`, `SQL_PLATFORM` (defaults to `linux/arm64` on Apple Silicon and `linux/amd64` elsewhere), `SQL_DATABASE` and `API_URL`. It passes the resulting connection string to the API, so a changed port or password doesn't need an `appsettings.json` edit. Its logs (API output, `sqlpackage` output) go to `.run/`.
+`run.sh` reads these environment variables if you need to override the defaults: `SQL_SA_PASSWORD` (only takes effect when the database volume is first created), `SQL_PORT`, `SQL_CONTAINER_NAME`, `SQL_IMAGE`, `SQL_DATABASE` and `API_URL`. It passes the resulting connection string to the API, so a changed port or password doesn't need an `appsettings.json` edit. Its logs (API output, `sqlpackage` output) go to `.run/`.
 
 ### 3. Installation & Run
 
@@ -65,7 +65,7 @@ Everything works out of the box for local development. The relevant settings liv
 ./run.sh
 ```
 
-This starts Docker if needed, creates or starts the `sqlserver` container, builds and publishes the database schema, starts the API in the background on `https://localhost:7145`, and then runs the Angular dev server in the foreground on `http://localhost:4204` and opens it in your browser. `Ctrl+C` stops the API and Angular; the database container keeps running.
+This starts Docker if needed, creates or starts the `azure-sql-dev` container, builds and publishes the database schema, starts the API in the background on `https://localhost:7145`, and then runs the Angular dev server in the foreground on `http://localhost:4204` and opens it in your browser. `Ctrl+C` stops the API and Angular; the database container keeps running.
 
 Log in with the seeded test account:
 
@@ -91,11 +91,12 @@ There are no EF migrations. The schema is an SSDT project in `src/DB/CustomerMan
 The post-deployment scripts seed the test merchant and the 50-product catalogue. To start the container by hand instead of through `run.sh`:
 
 ```bash
-docker run -e "ACCEPT_EULA=1" -e "MSSQL_SA_PASSWORD=MyStrongPassw0rd?" \
-  -p 1433:1433 --name sqlserver -d mcr.microsoft.com/azure-sql-edge
+docker compose up -d --wait        # start it, and wait until it's ready
+docker compose stop                # stop it; the data stays
+docker compose down --volumes      # delete the databases of all three apps and start over
 ```
 
-Azure SQL Edge is used because it has an arm64 image that runs on Apple Silicon. The same `sqlserver` container is shared with the Employee Management and Imalo apps; each app has its own database.
+The container is defined in `compose.yaml`: Microsoft's Azure SQL Database container (public preview, for development only), which runs natively on x64 and ARM64. It replaced Azure SQL Edge, which Microsoft retired in September 2025. Only this computer can connect to it, and its data lives in a named volume, so removing the container doesn't delete the databases. The same `azure-sql-dev` container is shared with the Employee Management and Imalo apps; each app has its own database, and `compose.yaml` is identical in all three repos.
 
 ---
 

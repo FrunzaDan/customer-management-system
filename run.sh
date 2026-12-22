@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts the local dev environment: makes sure the Azure SQL Edge Docker container
-# is up, waits for it to accept connections, deploys the DB schema, then starts
+# Starts the local dev environment: starts the Azure SQL Database container
+# (compose.yaml), waits for it to accept connections, deploys the DB schema, then starts
 # the API (in the background) and the Angular dev server (in the foreground).
 set -euo pipefail
 
@@ -15,18 +15,12 @@ DB_DACPAC="$DB_DIR/bin/Debug/CustomerManagement.dacpac"
 UI_DIR="$ROOT_DIR/src/UI"
 RUN_DIR="$ROOT_DIR/.run"
 
-SQL_IMAGE="${SQL_IMAGE:-mcr.microsoft.com/azure-sql-edge}"
-SQL_CONTAINER_NAME="${SQL_CONTAINER_NAME:-sqlserver}"
-SQL_SA_PASSWORD="${SQL_SA_PASSWORD:-MyStrongPassw0rd?}"
-SQL_PORT="${SQL_PORT:-1433}"
-# linux/arm64 only matches Apple Silicon; everything else (Linux amd64, Intel Mac) needs
-# linux/amd64, or the container either fails outright or silently falls back to slow QEMU
-# emulation with no explanation. SQL_PLATFORM still overrides either default if set.
-if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
-  SQL_PLATFORM="${SQL_PLATFORM:-linux/arm64}"
-else
-  SQL_PLATFORM="${SQL_PLATFORM:-linux/amd64}"
-fi
+# The database container is defined in compose.yaml, which reads these same variables. The
+# defaults are the same there, so running 'docker compose' by hand uses the same container.
+# The container is shared with the sibling apps; each app has its own database in it.
+export SQL_CONTAINER_NAME="${SQL_CONTAINER_NAME:-azure-sql-dev}"
+export SQL_SA_PASSWORD="${SQL_SA_PASSWORD:-MyStrongPassw0rd?}"
+export SQL_PORT="${SQL_PORT:-1433}"
 SQL_DATABASE="${SQL_DATABASE:-CustomerManagement}"
 
 # Default falls back to the "https" launch profile's applicationUrl (stripped of the
@@ -93,20 +87,63 @@ show_log_tail() {
   echo "---- full log: $1 ----" >&2
 }
 
-# The SA password the existing container was created with (empty if it has none set).
-container_sa_password() {
-  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$SQL_CONTAINER_NAME" 2>/dev/null |
-    sed -nE 's/^(MSSQL_SA_PASSWORD|SA_PASSWORD)=//p' | head -1
+# -f and -p: always this repo's file and this container, whatever COMPOSE_* variables are set.
+compose() {
+  docker compose -f "$ROOT_DIR/compose.yaml" -p "$SQL_CONTAINER_NAME" "$@"
+}
+
+# Runs sqlcmd inside the container (it ships with the image). The password goes through the
+# environment, so it doesn't show up in the process list.
+sql() {
+  SQLCMDPASSWORD="$SQL_SA_PASSWORD" docker exec -e SQLCMDPASSWORD "$SQL_CONTAINER_NAME" \
+    /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 5 "$@" 2>&1
+}
+
+container_status() {
+  docker inspect -f '{{.State.Status}}' "$SQL_CONTAINER_NAME" 2>/dev/null || true
+}
+
+container_health() {
+  docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$SQL_CONTAINER_NAME" 2>/dev/null || true
 }
 
 fail_sa_password() {
-  echo "SQL Server in the '$SQL_CONTAINER_NAME' container doesn't accept the SA password this script uses." >&2
-  echo "The container was probably created with a different password, e.g. by another project." >&2
+  echo "SQL Server doesn't accept the SA password this script uses." >&2
+  echo "The password is fixed when the database volume is first created; changing SQL_SA_PASSWORD later has no effect." >&2
   echo "Fix it one of two ways:" >&2
-  echo "  - Re-run with the container's password:  SQL_SA_PASSWORD='<its password>' ./run.sh" >&2
-  echo "  - Or recreate the container. This deletes its databases, including the sibling apps' ones:" >&2
-  echo "      docker rm -f $SQL_CONTAINER_NAME && ./run.sh" >&2
+  echo "  - Re-run with the password it was created with:  SQL_SA_PASSWORD='<that password>' ./run.sh" >&2
+  echo "    (or without SQL_SA_PASSWORD, if you never chose one: 'unset SQL_SA_PASSWORD')" >&2
+  echo "  - Or start over. This DELETES THE DATABASES OF ALL THREE APPS that share the container" >&2
+  echo "    (customer, employee, Imalo), and anything you entered in them:" >&2
+  echo "      docker compose -p $SQL_CONTAINER_NAME down --volumes && ./run.sh" >&2
   exit 1
+}
+
+# Catches a bad override here, where it can be explained. SQL Server itself just stops when the
+# password is too weak, and a ';' or quote in it would break the connection string.
+check_sql_settings() {
+  local kinds=0
+  if [[ ! "$SQL_PORT" =~ ^[1-9][0-9]{0,4}$ ]] || ((SQL_PORT > 65535)); then
+    echo "SQL_PORT must be a port number from 1 to 65535, not '$SQL_PORT'." >&2
+    exit 1
+  fi
+  if [[ ! "$SQL_CONTAINER_NAME" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+    echo "SQL_CONTAINER_NAME can only have lowercase letters, digits, '-' and '_', not '$SQL_CONTAINER_NAME'." >&2
+    exit 1
+  fi
+  if [[ ! "$SQL_DATABASE" =~ ^[A-Za-z][A-Za-z0-9_]*$ || "$SQL_DATABASE" =~ ^([Mm][Aa][Ss][Tt][Ee][Rr]|[Mm][Oo][Dd][Ee][Ll]|[Mm][Ss][Dd][Bb]|[Tt][Ee][Mm][Pp][Dd][Bb])$ ]]; then
+    echo "SQL_DATABASE must be a plain name (letters, digits, '_') and not a system database, not '$SQL_DATABASE'." >&2
+    exit 1
+  fi
+  if [[ "$SQL_SA_PASSWORD" =~ [[:upper:]] ]]; then kinds=$((kinds + 1)); fi
+  if [[ "$SQL_SA_PASSWORD" =~ [[:lower:]] ]]; then kinds=$((kinds + 1)); fi
+  if [[ "$SQL_SA_PASSWORD" =~ [[:digit:]] ]]; then kinds=$((kinds + 1)); fi
+  if [[ "$SQL_SA_PASSWORD" =~ [^[:alnum:]] ]]; then kinds=$((kinds + 1)); fi
+  if [[ ${#SQL_SA_PASSWORD} -lt 8 || $kinds -lt 3 || "$SQL_SA_PASSWORD" == *[\;\'\"[:space:]]* ]]; then
+    echo "SQL_SA_PASSWORD isn't usable. It needs at least 8 characters from three of these four kinds: uppercase," >&2
+    echo "lowercase, digits, symbols. It can't contain spaces, quotes or semicolons." >&2
+    exit 1
+  fi
 }
 
 echo "==> [1/7] Checking prerequisites"
@@ -122,6 +159,8 @@ if [[ ${#missing[@]} -gt 0 ]]; then
   echo "  - curl: install via your OS package manager" >&2
   exit 1
 fi
+
+check_sql_settings
 
 # global.json pins the .NET SDK. Without a matching one every dotnet command fails with a
 # vague "A compatible .NET SDK was not found" (and 'dotnet --version' prints the installed
@@ -154,7 +193,13 @@ if ! dotnet dev-certs https --check --trust >/dev/null 2>&1; then
 fi
 
 echo "==> [2/7] Checking Docker"
-if ! docker info >/dev/null 2>&1; then
+if ! docker_error="$(docker info 2>&1 >/dev/null)"; then
+  if [[ "$docker_error" == *"permission denied"* ]]; then
+    echo "Docker is installed, but your user isn't allowed to use it:" >&2
+    echo "  $docker_error" >&2
+    echo "On Linux, run 'sudo usermod -aG docker \$USER', log out and back in, then re-run this script." >&2
+    exit 1
+  fi
   echo "    Docker daemon is not running."
   if [[ "$(uname -s)" == "Darwin" ]]; then
     echo "    Starting Docker Desktop..."
@@ -183,53 +228,70 @@ if ! docker info >/dev/null 2>&1; then
     exit 1
   fi
 fi
+if ! docker compose version >/dev/null 2>&1; then
+  echo "Docker Compose is missing ('docker compose version' fails). Docker Desktop includes it; on Linux," >&2
+  echo "install the docker-compose-plugin package: https://docs.docker.com/compose/install/linux/" >&2
+  exit 1
+fi
 echo "    Docker is running."
+# 4 GB is Microsoft's minimum for the database. Docker reports a bit less than what it was given.
+docker_memory="$(docker info --format '{{.MemTotal}}' 2>/dev/null || true)"
+if [[ "$docker_memory" =~ ^[0-9]+$ ]] && ((docker_memory < 3500000000)); then
+  echo "    Warning: Docker has only $((docker_memory / 1000000)) MB of memory and the database needs 4 GB, so it may stop" >&2
+  echo "    or fail to start. In Docker Desktop: Settings > Resources." >&2
+fi
 
-echo "==> [3/7] Checking SQL Server container ('$SQL_CONTAINER_NAME')"
-if container_state=$(docker inspect -f '{{.State.Running}}' "$SQL_CONTAINER_NAME" 2>/dev/null); then
-  # The container is shared with the sibling apps; if one of them created it with another
-  # password, every deploy attempt below would fail the same way for minutes.
-  existing_password="$(container_sa_password)"
-  if [[ -n "$existing_password" && "$existing_password" != "$SQL_SA_PASSWORD" ]]; then
-    fail_sa_password
+echo "==> [3/7] Starting the database container ('$SQL_CONTAINER_NAME')"
+status="$(container_status)"
+if [[ -n "$status" ]]; then
+  owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$SQL_CONTAINER_NAME" 2>/dev/null || true)"
+  if [[ "$owner" != "$SQL_CONTAINER_NAME" ]]; then
+    echo "There is already a container named '$SQL_CONTAINER_NAME' that compose.yaml didn't create, so this script won't touch it." >&2
+    echo "Use another name:  SQL_CONTAINER_NAME=azure-sql-dev ./run.sh" >&2
+    exit 1
   fi
-  if [[ "$container_state" == "true" ]]; then
-    echo "    Container already running."
-  else
-    echo "    Container exists but is stopped, starting it..."
-    if ! start_error="$(docker start "$SQL_CONTAINER_NAME" 2>&1 >/dev/null)"; then
-      echo "Couldn't start the '$SQL_CONTAINER_NAME' container:" >&2
-      echo "  $start_error" >&2
-      if [[ "$start_error" == *"already allocated"* || "$start_error" == *"address already in use"* ]]; then
-        echo "Port $SQL_PORT is taken. Other containers publishing it:" >&2
-        docker ps --filter "publish=$SQL_PORT" --format '    {{.Names}} ({{.Image}})' >&2
-        port_owner "$SQL_PORT" >&2
-        echo "Stop that ('docker stop <name>', or quit the local SQL Server), then re-run." >&2
-      fi
-      exit 1
+fi
+# Compose can't start a paused container, it only reports an error.
+if [[ "$status" == "paused" ]]; then
+  echo "    The container is paused, resuming it..."
+  docker unpause "$SQL_CONTAINER_NAME" >/dev/null
+elif [[ "$status" != "running" ]] && port_in_use "$SQL_PORT"; then
+  echo "Port $SQL_PORT (needed for the database) is already in use by:" >&2
+  docker ps --filter "publish=$SQL_PORT" --format '    container {{.Names}} ({{.Image}}): stop it with "docker stop {{.Names}}"' >&2
+  port_owner "$SQL_PORT" >&2
+  echo "Stop it (for a local SQL Server, stop its service) and re-run, or use another port:  SQL_PORT=14330 ./run.sh" >&2
+  exit 1
+fi
+# Compose gives up at once on a container marked unhealthy. Docker marks it that way after a pause
+# (or when the computer slept), and it recovers within seconds. If it doesn't, a restart helps.
+if [[ "$(container_health)" == "unhealthy" ]]; then
+  echo "    The database isn't responding, waiting for it to recover..."
+  for _ in $(seq 1 15); do
+    sleep 2
+    if [[ "$(container_health)" == "healthy" ]]; then
+      break
     fi
+  done
+  if [[ "$(container_health)" != "healthy" ]]; then
+    echo "    It didn't recover, restarting it..."
+    docker restart "$SQL_CONTAINER_NAME" >/dev/null
   fi
-else
-  if port_in_use "$SQL_PORT"; then
-    echo "Port $SQL_PORT is already in use by something other than the '$SQL_CONTAINER_NAME' container:" >&2
-    docker ps --filter "publish=$SQL_PORT" --format '    container {{.Names}} ({{.Image}})' >&2
-    port_owner "$SQL_PORT" >&2
-    echo "Stop whatever is using it, or set SQL_PORT to a different port and re-run." >&2
-    exit 1
-  fi
-  echo "    Container not found, pulling image and creating it..."
-  if ! docker pull --platform "$SQL_PLATFORM" "$SQL_IMAGE"; then
-    echo "Couldn't download $SQL_IMAGE. Check your internet connection and that Docker can reach mcr.microsoft.com, then re-run." >&2
-    exit 1
-  fi
-  if ! docker run \
-    -e "ACCEPT_EULA=1" \
-    -e "MSSQL_SA_PASSWORD=$SQL_SA_PASSWORD" \
-    -p "$SQL_PORT:1433" \
-    --name "$SQL_CONTAINER_NAME" \
-    --platform "$SQL_PLATFORM" \
-    -d "$SQL_IMAGE" >/dev/null; then
-    echo "Couldn't create the '$SQL_CONTAINER_NAME' container (Docker's error is above)." >&2
+fi
+if [[ -z "$status" ]]; then
+  echo "    Creating it. The first time, this downloads the image (about 1 GB)..."
+fi
+if ! compose up --detach --wait --wait-timeout 180; then
+  # A sibling app's run.sh may have been creating the same container at the same moment.
+  sleep 3
+  if ! compose up --detach --wait --wait-timeout 180; then
+    echo "The database container didn't start (Docker's error is above)." >&2
+    if [[ -n "$(container_status)" ]]; then
+      echo "---- its last log lines ----" >&2
+      docker logs --tail 25 "$SQL_CONTAINER_NAME" >&2 2>&1 || true
+      echo "----------------------------" >&2
+    fi
+    echo "Common causes: no internet connection for the first download, a full disk ('docker system df')," >&2
+    echo "or less than 4 GB of memory for Docker (Docker Desktop: Settings > Resources)." >&2
     exit 1
   fi
 fi
@@ -261,62 +323,75 @@ if ! (cd "$DB_DIR" && dotnet build "$DB_PROJ" --configuration Debug); then
   exit 1
 fi
 
-echo "==> [5/7] Deploying database schema (retrying until SQL Server accepts connections)"
-# Azure SQL Edge doesn't ship sqlcmd/mssql-tools inside the container, so instead of
-# probing readiness separately, we retry the real publish (the actual connection the
-# API will use) until it succeeds.
+echo "==> [5/7] Deploying database schema"
 TARGET_CONN="Server=localhost,$SQL_PORT;Database=$SQL_DATABASE;User Id=sa;Password=$SQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
 PUBLISH_LOG="$RUN_DIR/sqlpackage.log"
 
+# The container is up, but logins can still be refused for a few seconds. A login that keeps
+# failing is a wrong password, which waiting can't fix.
+login_ready=0
+for _ in $(seq 1 10); do
+  if sql_output="$(sql -Q "SELECT 1")"; then
+    login_ready=1
+    break
+  fi
+  sleep 2
+done
+if [[ "$login_ready" -ne 1 ]]; then
+  if [[ "$sql_output" == *"Login failed for user 'sa'"* ]]; then
+    fail_sa_password
+  fi
+  echo "The database container is running but SQL Server doesn't answer:" >&2
+  echo "  $sql_output" >&2
+  echo "See its log with: docker logs --tail 50 $SQL_CONTAINER_NAME" >&2
+  exit 1
+fi
+
+# Created here rather than by sqlpackage, which gives up when a new database refuses connections for
+# a moment, with a misleading "Login failed for user 'sa'". Creating it can fail while a sibling app
+# is creating its own, so keep trying. Don't use DB_ID('name') to check whether it exists: from
+# master, this engine returns NULL even for databases that do.
+database_ready=0
+for _ in $(seq 1 15); do
+  if sql -d "$SQL_DATABASE" -Q "SELECT 1" >/dev/null; then
+    database_ready=1
+    break
+  fi
+  sql_output="$(sql -Q "IF NOT EXISTS (SELECT 1 FROM sys.databases WHERE name = N'$SQL_DATABASE') CREATE DATABASE [$SQL_DATABASE];")" || sleep 2
+done
+if [[ "$database_ready" -ne 1 ]]; then
+  echo "Couldn't create or open the database '$SQL_DATABASE':" >&2
+  echo "  ${sql_output:-it exists, but refuses connections}" >&2
+  echo "Restarting the container may clear this:  docker restart $SQL_CONTAINER_NAME && ./run.sh" >&2
+  exit 1
+fi
+
+# The database is known to answer by now, so a few attempts cover a dropped connection, and a real
+# schema error shows up quickly.
 published=0
-elapsed=0
-max_elapsed=180
-echo -n "    "
-while [[ "$elapsed" -lt "$max_elapsed" ]]; do
+for attempt in 1 2 3; do
   # BlockOnPossibleDataLoss:false — this is a local, disposable dev DB we actively iterate
   # schema on; SSDT's default guard refuses any table rebuild (e.g. adding a PRIMARY KEY)
-  # against a table that already has rows, even when the rebuild is actually safe (as it is
-  # here), which otherwise makes every retry below fail identically for the full timeout
-  # instead of just succeeding.
+  # against a table that already has rows, even when the rebuild is actually safe.
   if sqlpackage /Action:Publish /SourceFile:"$DB_DACPAC" /TargetConnectionString:"$TARGET_CONN" \
     /p:BlockOnPossibleDataLoss=false >"$PUBLISH_LOG" 2>&1; then
     published=1
     break
   fi
-  # Waiting longer can't fix these two, so stop now instead of after the full timeout.
-  if [[ "$(docker inspect -f '{{.State.Running}}' "$SQL_CONTAINER_NAME" 2>/dev/null)" != "true" ]]; then
-    echo
-    echo "The '$SQL_CONTAINER_NAME' container stopped while SQL Server was starting. Its last log lines:" >&2
-    docker logs --tail 25 "$SQL_CONTAINER_NAME" >&2 2>&1 || true
-    echo "Common causes: Docker Desktop has less than 2 GB of memory (Settings > Resources)," >&2
-    echo "or the image doesn't match this CPU (SQL_PLATFORM is $SQL_PLATFORM)." >&2
-    echo "Fix it, then re-run; the script starts the container again." >&2
-    exit 1
+  if [[ "$attempt" -lt 3 ]]; then
+    echo "    Attempt $attempt failed, trying again..."
+    sleep 3
   fi
-  # A wrong password. While SQL Server upgrades its system databases on first start it also
-  # refuses logins, but says why ("Reason: Server is in script upgrade mode"), so that
-  # keeps waiting.
-  if grep -q "Login failed for user 'sa'" "$PUBLISH_LOG" && ! grep -qiE "Reason: Server is|upgrade mode|recovery" "$PUBLISH_LOG"; then
-    echo
-    fail_sa_password
-  fi
-  # Base delay plus random jitter so retries aren't in lockstep and the wait is
-  # visible instead of looking hung.
-  delay=$(( 3 + RANDOM % 4 ))
-  echo -n "."
-  sleep "$delay"
-  elapsed=$(( elapsed + delay ))
 done
-echo
 
 if [[ "$published" -ne 1 ]]; then
-  echo "Failed to publish the database schema within ${max_elapsed}s." >&2
+  echo "Failed to publish the database schema." >&2
   show_log_tail "$PUBLISH_LOG"
-  if grep -qiE "network-related|not accessible|connection refused" "$PUBLISH_LOG"; then
-    echo "SQL Server never accepted connections on port $SQL_PORT. Check the container with:" >&2
-    echo "  docker logs --tail 50 $SQL_CONTAINER_NAME" >&2
+  if [[ "$(container_status)" != "running" ]]; then
+    echo "The '$SQL_CONTAINER_NAME' container stopped during the deploy, usually because Docker has less than 4 GB of" >&2
+    echo "memory (Docker Desktop: Settings > Resources). Its log: docker logs --tail 50 $SQL_CONTAINER_NAME" >&2
   else
-    echo "SQL Server answered but the deploy failed: the error above says why (often a schema change)." >&2
+    echo "The database is running, so the error above says why (often a schema change)." >&2
   fi
   exit 1
 fi

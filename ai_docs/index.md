@@ -33,7 +33,7 @@ Browser ──► Angular dev server :4204 (SSR via Express in Node)
              Domain (read models, enums, field lengths) is shared by all three
               │  stored procedures only
               ▼
-           SQL Server (Azure SQL Edge container "sqlserver" :1433, database CustomerManagement)
+           SQL Server (Azure SQL Database container "azure-sql-dev" :1433, database CustomerManagement)
 ```
 
 - **Result convention:** every mutating proc returns a `(Result, Message)` row. `Result = 0` means success; anything else is the HTTP status. The API wraps successes in `ResponseModel<T>` and turns every failure into RFC 9457 Problem Details.
@@ -86,5 +86,5 @@ Browser ──► Angular dev server :4204 (SSR via Express in Node)
 
 ## Gotchas / conventions
 
-- The sibling apps (employee-management-system, imalo-education-webapp) are kept aligned on purpose: names, data types, error handling, logging, the database connection, and a set of identical UI files. Ports: customer 4204/7145, employee 4205/7146, Imalo 4203/7244; all three share the `sqlserver` container.
+- The sibling apps (employee-management-system, imalo-education-webapp) are kept aligned on purpose: names, data types, error handling, logging, the database connection, and a set of identical UI files. Ports: customer 4204/7145, employee 4205/7146, Imalo 4203/7244; all three share the `azure-sql-dev` container (`compose.yaml`, identical in all three).
 - Rough edges noted under Gotchas are known and accepted, not a TODO list.

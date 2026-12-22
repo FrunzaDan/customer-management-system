@@ -490,7 +490,7 @@ Controllers → one handler per action, which holds validation and orchestration
 
 ### Technology and deployment
 
-- SQL Server: the Azure SQL Edge container `sqlserver` on port 1433 for local development (`run.sh`), with an optional Windows local-server fallback via `ConnectionStrings:LocalSqlServer`.
+- SQL Server: the Azure SQL Database container `azure-sql-dev` (`compose.yaml`) on port 1433 for local development (`run.sh`), with an optional Windows local-server fallback via `ConnectionStrings:LocalSqlServer`.
 - Declarative schema (SSDT). `run.sh` builds the dacpac and publishes it with `sqlpackage /Action:Publish /p:BlockOnPossibleDataLoss=false`, retrying until the server accepts connections. There are **no migrations**; drift is resolved by dacpac diffing.
 - Seeding: `Seed_Merchant.sql` inserts one merchant, `TestMerchantID`, with a precomputed PBKDF2 hash and salt; `Seed_Product.sql` inserts 50 products with fixed GUIDs `WHERE NOT EXISTS`, so redeploys do not reset stock.
 
@@ -592,7 +592,7 @@ Expected outcomes are `(Result, Message)` rows. Unexpected SQL errors are re-thr
 | User secrets | `UserSecretsId` is set, so secrets can override `appsettings.json` locally |
 | Environment variables | standard binding; `run.sh` sets `ConnectionStrings__Docker` and `ASPNETCORE_ENVIRONMENT=Development`, and `NODE_EXTRA_CA_CERTS` for SSR |
 | `UI/src/environments/environment.ts` | `apiUrl` and the email/phone/username regexes — one file, no per-environment variants |
-| `run.sh` variables | `SQL_IMAGE`, `SQL_CONTAINER_NAME`, `SQL_SA_PASSWORD`, `SQL_PORT`, `SQL_PLATFORM`, `SQL_DATABASE`, `API_URL` |
+| `run.sh` variables | `SQL_IMAGE`, `SQL_CONTAINER_NAME`, `SQL_SA_PASSWORD`, `SQL_PORT`, `SQL_DATABASE`, `API_URL` |
 | `global.json` (root) | .NET SDK 10.0.x and the Microsoft Testing Platform runner; the SQL project uses it too |
 
 - **Validation:** `AuthOptions` and `DatabaseOptions` are validated at startup.

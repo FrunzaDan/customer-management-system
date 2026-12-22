@@ -185,7 +185,7 @@ The API sends one anonymous row per customer (status, gender, birth date, enroll
 
 | Tool | Why |
 |---|---|
-| **Azure SQL Edge** (Docker image) | A SQL Server that runs on Apple Silicon Macs. Regular SQL Server has no ARM build. |
+| **Azure SQL Database container** (Docker) | Microsoft's SQL engine for local development. Runs natively on Apple Silicon Macs, Windows (WSL2) and Linux. In public preview. |
 | **SSDT / `Microsoft.Build.Sql`** | The schema lives as plain `.sql` files in source control and builds into a `.dacpac` package. |
 | **`sqlpackage`** | Compares the `.dacpac` with the live database and applies only the differences. |
 | **Docker Desktop** | Runs the database container. |
@@ -220,7 +220,7 @@ The API sends one anonymous row per customer (status, gender, birth date, enroll
 
 This one script:
 
-1. starts Docker if it isn't running, then starts (or creates) the `sqlserver` container;
+1. starts Docker if it isn't running, then starts (or creates) the `azure-sql-dev` container;
 2. installs `sqlpackage` if it's missing, builds the database project and publishes it, retrying until SQL Server is ready;
 3. starts the API at `https://localhost:7145` and waits until it answers;
 4. exports the dev certificate so Node (used for SSR) trusts the API's HTTPS;
@@ -268,8 +268,8 @@ A new column has to be added in four places: the table, the stored procedure par
 - **Stored procedures, no ORM.** I wanted to really learn SQL Server: transactions, constraints, indexes and query plans. Keeping the SQL in procedures also means the important rules (lifecycle, stock, uniqueness) are enforced inside a database transaction, where two requests can't slip past each other.
 - **Three separate parts, talking only over HTTP.** This mirrors how real systems are built, and lets me swap or rewrite one layer at a time. Over the years the UI moved from NgModules to standalone components and signals without the API noticing.
 - **The schema as code (SSDT + `sqlpackage`).** There are no migration scripts. The `.sql` files describe what the database *should* look like, and `sqlpackage` works out how to get there. A fresh machine and an existing database are set up the same way.
-- **Azure SQL Edge in Docker.** It's the only SQL Server flavour that runs natively on an Apple Silicon Mac. On Windows, the API falls back to a local SQL Server if Docker doesn't answer within 3 seconds.
-- **A single `sqlserver` container for three apps.** The customer, employee and Imalo apps each have their own database inside the same container, so only one SQL Server runs at a time.
+- **The Azure SQL Database container in Docker.** It runs natively on Apple Silicon Macs, Windows (WSL2) and Linux. Regular SQL Server has no ARM build, and Azure SQL Edge, used before, was retired in September 2025. On Windows, the API falls back to a local SQL Server if Docker doesn't answer within 3 seconds.
+- **A single `azure-sql-dev` container for three apps.** The customer, employee and Imalo apps each have their own database inside the same container, so only one SQL Server runs at a time.
 - **"Deactivate before delete".** An active customer can't be deleted in one click. It has to be deactivated first, which protects against accidents. Test customers made by the generator skip this rule so they're easy to clean up.
 - **The audit log has no foreign key to the customer.** That way the history of a deleted customer survives the delete.
 - **Charts without a library.** Building them by hand was a good exercise in SVG and accessibility, and keeps the app light. The same chart components are shared, file for file, with the employee and Imalo apps.
