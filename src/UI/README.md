@@ -2,7 +2,7 @@
 
 Angular 22 frontend for the Customer Management System: zoneless change detection (no `zone.js`), signals for all component state, standalone components, and SSR via `@angular/ssr` (Express server, hydrated client-side).
 
-This isn't usually run standalone in dev — use `./run.sh` from the repo root, which starts the DB, API, and this app together (and wires up TLS trust for SSR's Node-side `fetch()` calls). See the repo root `README.md` and `ai_docs/build-and-run.md` for the full flow.
+This isn't usually run standalone in dev — use `./run.sh` from the repo root, which starts the DB, API, and this app together (and wires up TLS trust for SSR's Node-side `fetch()` calls). See the repo root `README.md` and `ai_docs/workflows/build-and-run.md` for the full flow.
 
 ## Development server
 
@@ -10,7 +10,7 @@ This isn't usually run standalone in dev — use `./run.sh` from the repo root, 
 
 ## Code scaffolding
 
-`ng generate component component-name` (or `directive|service|guard|interface`). New components should be standalone and use `inject()` + signals, matching the rest of the app — see `ai_docs/angular-frontend.md` in the repo root.
+`ng generate component component-name` (or `directive|service|guard|interface`). New components should be standalone and use `inject()` + signals, matching the rest of the app — see `ai_docs/frontend/app.md` in the repo root.
 
 ## Build
 

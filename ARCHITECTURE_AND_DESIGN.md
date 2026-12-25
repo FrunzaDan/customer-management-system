@@ -651,9 +651,9 @@ Expected outcomes are `(Result, Message)` rows. Unexpected SQL errors are re-thr
 | **Audit written after commit, best-effort, no FK** | Audit failures never roll back user changes; history survives deletion | Entries can be lost; not atomic with the change | Yes — comment on `ICustomerAuditLogger.LogAsync` |
 | **JWT in `sessionStorage`, verified on each guarded navigation** | Stateless auth; token gone when the tab closes; the server decides validity | XSS-readable token; a round-trip per navigation; guards run during SSR and prerender without a token | Not stated |
 | **Angular SSR with mixed render modes** | Prerendered static routes, per-request rendering for id routes | Guarded routes make server-side HTTP calls (`run.sh` sets `NODE_EXTRA_CA_CERTS` for Node's TLS trust) | Partly — `run.sh` comments |
-| **Client-side chart aggregation** | One generic insights endpoint; new charts rarely need SQL | One row per customer transferred; aggregation runs in the browser | Stated in `ai_docs/database.md` |
+| **Client-side chart aggregation** | One generic insights endpoint; new charts rarely need SQL | One row per customer transferred; aggregation runs in the browser | Stated in `ai_docs/backend/database.md` |
 | **Revenue valued at current product price** | No price snapshot column | Historical revenue would change with prices | Stated as a known limitation; no endpoint changes prices today |
-| **Shared code copied across sibling repos** | Same UX and conventions across the three apps | Manual synchronization; drift risk | Stated in `ai_docs/index.md` |
+| **Shared code copied across sibling repos** | Same UX and conventions across the three apps | Manual synchronization; drift risk | Stated in `ai_docs/architecture/overview.md` |
 
 ## Strengths
 

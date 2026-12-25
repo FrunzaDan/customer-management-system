@@ -2,7 +2,7 @@
 	"info": {
 		"_postman_id": "c180bccf-4b03-4a85-a636-97a102c34e31",
 		"name": "Customer Management System",
-		"description": "Full API coverage for the Customer Management System (.NET 10 / ASP.NET Core Web API \u2014 see ai_docs/api.md). Import this collection plus the companion environment file (optional \u2014 sane defaults are baked in as collection variables, so this works immediately after import even with no environment selected).\n\n**How auth works here:** every request auto-authenticates via the collection-level Pre-request Script, which logs in once with the seeded demo merchant (`TestMerchantID` / `Merchant123`) and caches the token in collection variables until shortly before it expires. `POST /access-token` is rate-limited to 5 requests/minute, so requests deliberately do **not** each log in independently \u2014 that was the previous collection's behavior and would 429 itself out partway through a Collection Runner pass.\n\n**Folders:**\n- **Auth** \u2014 login, token verification, and invalid-credential cases.\n- **Customer Lifecycle** \u2014 a numbered, top-to-bottom, self-cleaning walk through register \u2192 get \u2192 edit \u2192 deactivate \u2192 reactivate \u2192 deactivate \u2192 audit log \u2192 delete \u2192 confirm-gone. Safe to run repeatedly (Collection Runner-friendly): each pass creates and then deletes its own randomly-generated customer.\n- **Customer Queries** \u2014 paginated/sortable/searchable listing and CSV export.\n- **Audit Log** \u2014 the global (cross-customer) audit trail, plus the destructive clear-all-logs action.\n- **Products & Purchases** \u2014 the product catalogue, recording a purchase, a customer's purchase history and a product's buyers; self-cleaning (registers and deletes its own helper customer). Consumes one unit of product stock per run.\n- **Negative & Edge Cases** \u2014 validation failures (`400`), not-found (`404`), lifecycle-guardrail conflicts (`409`), and missing-auth (`401`), matching the status-code conventions documented in ai_docs/api.md and ai_docs/database.md. A few of these register their own short-lived helper customers first (same pattern as the Lifecycle folder) and, in two cases, deliberately leave a small amount of harmless demo data behind rather than adding extra cleanup requests \u2014 the same tradeoff the app's own \"add test customers\" bulk generator makes.\n- **Health** \u2014 the unauthenticated `/health` liveness check.\n\nSee `ai_docs/index.md` for the full architecture and `ai_docs/api.md` / `ai_docs/database.md` for the validation rules and status-code conventions this collection exercises.",
+		"description": "Full API coverage for the Customer Management System (.NET 10 / ASP.NET Core Web API \u2014 see ai_docs/backend/api.md). Import this collection plus the companion environment file (optional \u2014 sane defaults are baked in as collection variables, so this works immediately after import even with no environment selected).\n\n**How auth works here:** every request auto-authenticates via the collection-level Pre-request Script, which logs in once with the seeded demo merchant (`TestMerchantID` / `Merchant123`) and caches the token in collection variables until shortly before it expires. `POST /access-token` is rate-limited to 5 requests/minute, so requests deliberately do **not** each log in independently \u2014 that was the previous collection's behavior and would 429 itself out partway through a Collection Runner pass.\n\n**Folders:**\n- **Auth** \u2014 login, token verification, and invalid-credential cases.\n- **Customer Lifecycle** \u2014 a numbered, top-to-bottom, self-cleaning walk through register \u2192 get \u2192 edit \u2192 deactivate \u2192 reactivate \u2192 deactivate \u2192 audit log \u2192 delete \u2192 confirm-gone. Safe to run repeatedly (Collection Runner-friendly): each pass creates and then deletes its own randomly-generated customer.\n- **Customer Queries** \u2014 paginated/sortable/searchable listing and CSV export.\n- **Audit Log** \u2014 the global (cross-customer) audit trail, plus the destructive clear-all-logs action.\n- **Products & Purchases** \u2014 the product catalogue, recording a purchase, a customer's purchase history and a product's buyers; self-cleaning (registers and deletes its own helper customer). Consumes one unit of product stock per run.\n- **Negative & Edge Cases** \u2014 validation failures (`400`), not-found (`404`), lifecycle-guardrail conflicts (`409`), and missing-auth (`401`), matching the status-code conventions documented in ai_docs/backend/api.md and ai_docs/backend/database.md. A few of these register their own short-lived helper customers first (same pattern as the Lifecycle folder) and, in two cases, deliberately leave a small amount of harmless demo data behind rather than adding extra cleanup requests \u2014 the same tradeoff the app's own \"add test customers\" bulk generator makes.\n- **Health** \u2014 the unauthenticated `/health` liveness check.\n\nSee `ai_docs/index.md` for the full architecture and `ai_docs/backend/api.md` / `ai_docs/backend/database.md` for the validation rules and status-code conventions this collection exercises.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"auth": {
@@ -22,7 +22,7 @@
 				"type": "text/javascript",
 				"exec": [
 					"// Auto-authenticates once per token lifetime instead of on every single request:",
-					"// POST /access-token is rate-limited to 5 req/min (see ai_docs/api.md), so logging in",
+					"// POST /access-token is rate-limited to 5 req/min (see ai_docs/backend/api.md), so logging in",
 					"// per-request (the collection's previous behaviour) would 429 itself out partway",
 					"// through a Collection Runner pass. Cached in collection variables (not the selected",
 					"// environment) so this works immediately after import, with or without one.",
@@ -192,7 +192,7 @@
 						"auth": {
 							"type": "noauth"
 						},
-						"description": "Issues a JWT for the seeded demo merchant (`TestMerchantID` / `Merchant123`, see ai_docs/build-and-run.md). You normally never need to run this manually \u2014 every other request in this collection auto-authenticates via the collection-level pre-request script, which calls this same endpoint once and caches the token in collection variables until it's about to expire. Run it yourself to force an immediate refresh, e.g. after changing `username`/`password`.\n\nRate-limited to 5 requests/minute per client IP ([EnableRateLimiting(\"login\")]) \u2014 exceeding it returns `429` with a small hand-written JSON body (not the usual envelope)."
+						"description": "Issues a JWT for the seeded demo merchant (`TestMerchantID` / `Merchant123`, see ai_docs/workflows/build-and-run.md). You normally never need to run this manually \u2014 every other request in this collection auto-authenticates via the collection-level pre-request script, which calls this same endpoint once and caches the token in collection variables until it's about to expire. Run it yourself to force an immediate refresh, e.g. after changing `username`/`password`.\n\nRate-limited to 5 requests/minute per client IP ([EnableRateLimiting(\"login\")]) \u2014 exceeding it returns `429` with a small hand-written JSON body (not the usual envelope)."
 					},
 					"response": [],
 					"event": [
@@ -234,7 +234,7 @@
 								"verify-token"
 							]
 						},
-						"description": "`[Authorize]`-gated with nothing left to do but return 200 once the JWT middleware has already validated the bearer token \u2014 see ai_docs/api.md."
+						"description": "`[Authorize]`-gated with nothing left to do but return 200 once the JWT middleware has already validated the bearer token \u2014 see ai_docs/backend/api.md."
 					},
 					"response": [],
 					"event": [
@@ -281,7 +281,7 @@
 						"auth": {
 							"type": "noauth"
 						},
-						"description": "Wrong password for a real merchant ID. `AuthService`/`JwtCreation` return `403`, not `401` \u2014 see ai_docs/api.md."
+						"description": "Wrong password for a real merchant ID. `AuthService`/`JwtCreation` return `403`, not `401` \u2014 see ai_docs/backend/api.md."
 					},
 					"response": [],
 					"event": [
@@ -340,7 +340,7 @@
 					]
 				}
 			],
-			"description": "Login, token verification, and invalid-credential cases. See ai_docs/api.md's JWT auth flow section."
+			"description": "Login, token verification, and invalid-credential cases. See ai_docs/backend/api.md's JWT auth flow section."
 		},
 		{
 			"name": "Customer Lifecycle",
@@ -626,7 +626,7 @@
 								}
 							]
 						},
-						"description": "`Customer_Delete` requires status `IN (1903, 1904)` (deactivated or test) \u2014 an active customer must be deactivated first, see ai_docs/database.md. Re-deactivating here (after step 6 reactivated it) sets up step 9's delete."
+						"description": "`Customer_Delete` requires status `IN (1903, 1904)` (deactivated or test) \u2014 an active customer must be deactivated first, see ai_docs/backend/database.md. Re-deactivating here (after step 6 reactivated it) sets up step 9's delete."
 					},
 					"response": [],
 					"event": [
@@ -800,7 +800,7 @@
 								}
 							]
 						},
-						"description": "`sortColumn` allow-list: `name`/`email`/`phoneNumber`. `sortDirection`: `asc`/`desc`. `pageSize` must be 1-100. `searchTerm` (disabled by default \u2014 enable it in the Params tab to try it) does a `LIKE '%...%'` match against first/last name, email and phone number. See ai_docs/database.md."
+						"description": "`sortColumn` allow-list: `name`/`email`/`phoneNumber`. `sortDirection`: `asc`/`desc`. `pageSize` must be 1-100. `searchTerm` (disabled by default \u2014 enable it in the Params tab to try it) does a `LIKE '%...%'` match against first/last name, email and phone number. See ai_docs/backend/database.md."
 					},
 					"response": [],
 					"event": [
@@ -853,7 +853,7 @@
 								}
 							]
 						},
-						"description": "The one endpoint that doesn't return the JSON envelope \u2014 on success it's a raw `text/csv` file (RFC 4180, UTF-8 BOM, formula-injection-defanged), capped at 5000 rows and not limited to one page. On failure it falls back to the usual JSON envelope. See ai_docs/database.md. Open the **Save Response** > **Save to a file** option in Postman to inspect the download."
+						"description": "The one endpoint that doesn't return the JSON envelope \u2014 on success it's a raw `text/csv` file (RFC 4180, UTF-8 BOM, formula-injection-defanged), capped at 5000 rows and not limited to one page. On failure it falls back to the usual JSON envelope. See ai_docs/backend/database.md. Open the **Save Response** > **Save to a file** option in Postman to inspect the download."
 					},
 					"response": [],
 					"event": [
@@ -904,7 +904,7 @@
 								}
 							]
 						},
-						"description": "Newest-first across every customer (separate stored proc from the per-customer trail \u2014 see ai_docs/database.md). Rows for a since-deleted customer still show up, with `customerFirstName`/`customerLastName` as `null` rather than disappearing (no FK from the audit table to `Customer`, by design)."
+						"description": "Newest-first across every customer (separate stored proc from the per-customer trail \u2014 see ai_docs/backend/database.md). Rows for a since-deleted customer still show up, with `customerFirstName`/`customerLastName` as `null` rather than disappearing (no FK from the audit table to `Customer`, by design)."
 					},
 					"response": [],
 					"event": [
@@ -941,7 +941,7 @@
 								"all"
 							]
 						},
-						"description": "**Destructive \u2014 permanently wipes every audit-log row for every customer, no soft-delete (`CustomerAuditLog_DeleteAll`, a plain unconditional `DELETE`).** Carries `[Authorize(Roles = \"1801\")]` on top of the class-level `[Authorize]` \u2014 a no-op today since `1801` is the only role that exists, but it stops a future second role from silently inheriting access. Not wired into any other flow in this collection; run it only when you actually mean to clear the log. See ai_docs/api.md."
+						"description": "**Destructive \u2014 permanently wipes every audit-log row for every customer, no soft-delete (`CustomerAuditLog_DeleteAll`, a plain unconditional `DELETE`).** Carries `[Authorize(Roles = \"1801\")]` on top of the class-level `[Authorize]` \u2014 a no-op today since `1801` is the only role that exists, but it stops a future second role from silently inheriting access. Not wired into any other flow in this collection; run it only when you actually mean to clear the log. See ai_docs/backend/api.md."
 					},
 					"response": [],
 					"event": [
@@ -957,11 +957,11 @@
 					]
 				}
 			],
-			"description": "The global (cross-customer) audit trail and its destructive clear-all action. See ai_docs/database.md's Audit trail section."
+			"description": "The global (cross-customer) audit trail and its destructive clear-all action. See ai_docs/backend/database.md's Audit trail section."
 		},
 		{
 			"name": "Products & Purchases",
-			"description": "Product catalogue and per-customer purchases (see ai_docs/database.md, Products and purchases). A numbered, self-cleaning walk: register a helper customer, buy the best-stocked product, verify the purchase history and the product's buyers/sold/left numbers, check the validation and lifecycle guardrails, then delete the helper. Each run consumes one unit of stock (from whichever product has the most left), which is never restored.",
+			"description": "Product catalogue and per-customer purchases (see ai_docs/backend/database.md, Products and purchases). A numbered, self-cleaning walk: register a helper customer, buy the best-stocked product, verify the purchase history and the product's buyers/sold/left numbers, check the validation and lifecycle guardrails, then delete the helper. Each run consumes one unit of stock (from whichever product has the most left), which is never restored.",
 			"item": [
 				{
 					"name": "1. Get Products (captures the best-stocked product)",
@@ -2190,7 +2190,7 @@
 					]
 				}
 			],
-			"description": "Validation failures, not-found, lifecycle-guardrail conflicts, and missing-auth \u2014 the status-code conventions documented in ai_docs/api.md and ai_docs/database.md. Independent of the Customer Lifecycle folder (each scenario sets up its own state), so this folder can be run on its own."
+			"description": "Validation failures, not-found, lifecycle-guardrail conflicts, and missing-auth \u2014 the status-code conventions documented in ai_docs/backend/api.md and ai_docs/backend/database.md. Independent of the Customer Lifecycle folder (each scenario sets up its own state), so this folder can be run on its own."
 		},
 		{
 			"name": "Health",
