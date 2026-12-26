@@ -1,7 +1,7 @@
 # Architecture
 
 Read when: you are new to this repo, a term is unclear, or the task crosses UI, API and database.
-Last verified: 2026-12-25, 2b1d2281
+Last verified: 2026-12-26, 708c0121
 
 A learning full-stack CRUD app: a merchant logs in and manages customer records, products and purchases.
 
@@ -11,7 +11,8 @@ A learning full-stack CRUD app: a merchant logs in and manages customer records,
 | API | `src/API/CustomerManagementSystemApi/` | .NET 10 ASP.NET Core Web API, 4 projects + tests |
 | DB | `src/DB/CustomerManagement/` | SQL Server, SSDT `.sqlproj` deployed with `sqlpackage` |
 
-- `build.sh` — build and test everything; starts nothing.
+- `build.sh` — build everything; starts nothing. `build-test.sh` — the same, then every check and test.
+- `publish.sh` — make the release files (API, dacpac, UI) in `publish/`; deploys nothing.
 - `run.sh` — start the Docker database, deploy the schema, then start the API and UI.
 - `src/API/Postman/` — Postman collection for manual API calls.
 - `Documentation/Diagrams/` — early sketches; the docs below win where they disagree.

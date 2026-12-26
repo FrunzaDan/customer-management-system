@@ -1,7 +1,7 @@
 # Testing
 
 Read when: adding or running tests, or deciding what a change still needs checked by hand.
-Last verified: 2026-12-25, 2b1d2281
+Last verified: 2026-12-26, 708c0121
 
 ## Commands
 
@@ -14,7 +14,7 @@ Last verified: 2026-12-25, 2b1d2281
 
 Run `dotnet test` from inside the repo, so the root `global.json` selects Microsoft Testing Platform.
 
-There are no browser (e2e) tests and no CI workflow, whatever comments in `build.sh` suggest: `./build.sh` is the full check.
+There are no browser (e2e) tests and no CI workflow: `./build-test.sh` is the full check.
 
 ## API tests
 

@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
   provideHttpClientTesting,
@@ -59,14 +59,27 @@ describe('VerifyTokenService', () => {
     expect(errored).toBe(false);
   });
 
-  it('isTokenValid emits false on a network error', () => {
-    let result: boolean | undefined;
-    service.isTokenValid().subscribe((value) => (result = value));
+  it.each([
+    [0, 'Unknown Error'],
+    [429, 'Too Many Requests'],
+    [500, 'Internal Server Error'],
+    [503, 'Service Unavailable'],
+  ])(
+    'isTokenValid errors, without calling the token invalid, on status %i',
+    (status, statusText) => {
+      const next = vi.fn();
+      let failure: HttpErrorResponse | undefined;
+      service.isTokenValid().subscribe({
+        next,
+        error: (error: HttpErrorResponse) => (failure = error),
+      });
 
-    httpMock
-      .expectOne(API_URL)
-      .error(new ProgressEvent('error'), { status: 0 });
+      httpMock
+        .expectOne(API_URL)
+        .error(new ProgressEvent('error'), { status, statusText });
 
-    expect(result).toBe(false);
-  });
+      expect(next).not.toHaveBeenCalled();
+      expect(failure?.status).toBe(status);
+    },
+  );
 });

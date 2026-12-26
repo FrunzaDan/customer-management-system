@@ -93,7 +93,7 @@ src/
     └── main.ts, main.server.ts, server.ts, styles.css
 ```
 
-Root scripts: `build.sh` (build and test everything) and `run.sh` (Docker SQL container, dacpac publish, API, UI). `Documentation/` holds diagrams and a Pages document.
+Root scripts: `build.sh` (builds everything), `build-test.sh` (builds, checks and tests everything), `publish.sh` (makes the release files in `publish/`, deploys nothing) and `run.sh` (Docker SQL container, dacpac publish, API, UI). `Documentation/` holds diagrams and a Pages document.
 
 ### API projects
 
@@ -179,6 +179,7 @@ UserLoginComponent → UserLoginService.login() → POST /api/authentication/acc
  ↑ JWT (HMAC-SHA256; sub, unique_name, role, amr = pwd, jti; lifetime AccessTokenTimeoutMinutes)
 UI: token → sessionStorage; toast; navigate to /customers
 Each guarded route: authGuard → VerifyTokenService → GET /api/authentication/verify-token
+    401 or no token → session cleared, /login?sessionExpired=true; network error or 5xx → session kept, the page opens
 Any other 401: authErrorInterceptor clears the session → /login?sessionExpired=true
 ```
 
@@ -376,7 +377,7 @@ Generally followed: components read service signals directly (`readonly customer
 
 - Angular 22, standalone components, no `NgModule`s, zoneless.
 - `main.ts` bootstraps `App`; `main.server.ts` + `server.ts` serve SSR through `AngularNodeAppEngine` on Express.
-- `app.routes.server.ts`: the id routes (`customers/:customerId`, `customers/update/:customerId`, `products/:productId`) are rendered on the server per request; every other route, including guarded ones, is **prerendered** at build time.
+- `app.routes.server.ts`: `/login` is **prerendered** at build time; every other route renders only in the browser, because the session is in `sessionStorage`, which the server can't read.
 - `provideClientHydration(withEventReplay(), withNoIncrementalHydration())`.
 
 ### Shell
@@ -409,7 +410,7 @@ No store library; state lives in signals:
 ### Routing and navigation
 
 - Every route is lazy and titled; `AppTitleStrategy` appends the app name.
-- `authGuard` (`CanActivateFn`) on every route except `login` and `**`; it calls `GET /verify-token` on each guarded navigation.
+- `authGuard` (`CanActivateFn`) on every route except `login` and `**`; it calls `GET /verify-token` on each guarded navigation. Only a 401 or a missing token ends the session; when the API can't answer, the page opens and shows its own error.
 - `unsavedChangesGuard` on the create and edit pages (skipped when the next URL is a session-expiry redirect), plus `beforeunload` handlers.
 - `withComponentInputBinding()` binds route and query parameters to signal inputs.
 
@@ -627,7 +628,7 @@ Expected outcomes are `(Result, Message)` rows. Unexpected SQL errors are re-thr
 
 ### UI
 
-- Vitest through `@angular/build:unit-test` with jsdom; 44 co-located spec files covering services, guards, interceptors, utils, pipes and most components.
+- Vitest through `@angular/build:unit-test` with jsdom; 45 co-located spec files covering services, guards, interceptors, utils, pipes and most components.
 - HTTP is tested with `HttpTestingController`; list and details specs render templates and click real buttons.
 - No end-to-end tests.
 
@@ -649,8 +650,8 @@ Expected outcomes are `(Result, Message)` rows. Unexpected SQL errors are re-thr
 | **Repositories per area instead of one gateway** | Narrow interfaces; handlers and tests depend only on what they use | Five interfaces and classes to keep aligned with the procedures | Yes — same section |
 | **SSDT dacpac instead of migrations** | Declarative schema; repeatable local deploys | No versioned history; `BlockOnPossibleDataLoss=false` is safe only for disposable data (the script says so) | Partly — `run.sh` comments |
 | **Audit written after commit, best-effort, no FK** | Audit failures never roll back user changes; history survives deletion | Entries can be lost; not atomic with the change | Yes — comment on `ICustomerAuditLogger.LogAsync` |
-| **JWT in `sessionStorage`, verified on each guarded navigation** | Stateless auth; token gone when the tab closes; the server decides validity | XSS-readable token; a round-trip per navigation; guards run during SSR and prerender without a token | Not stated |
-| **Angular SSR with mixed render modes** | Prerendered static routes, per-request rendering for id routes | Guarded routes make server-side HTTP calls (`run.sh` sets `NODE_EXTRA_CA_CERTS` for Node's TLS trust) | Partly — `run.sh` comments |
+| **JWT in `sessionStorage`, verified on each guarded navigation** | Stateless auth; token gone when the tab closes; the server decides validity | XSS-readable token; a round-trip per navigation | Not stated |
+| **Prerendered login page, client rendering for the rest** | The session is only in the browser, so a guard on the server would always redirect to `/login` and end the session | No server-rendered HTML for guarded pages; unknown addresses answer with status 200 | Comment in `app.routes.server.ts` |
 | **Client-side chart aggregation** | One generic insights endpoint; new charts rarely need SQL | One row per customer transferred; aggregation runs in the browser | Stated in `ai_docs/backend/database.md` |
 | **Revenue valued at current product price** | No price snapshot column | Historical revenue would change with prices | Stated as a known limitation; no endpoint changes prices today |
 | **Shared code copied across sibling repos** | Same UX and conventions across the three apps | Manual synchronization; drift risk | Stated in `ai_docs/architecture/overview.md` |
@@ -681,7 +682,7 @@ Expected outcomes are `(Result, Message)` rows. Unexpected SQL errors are re-thr
 
 6. **UI root services hold page-scoped state and UI side effects.** `CustomerService`, `AuditLogService`, `PurchaseService` and `GlobalAuditLogService` are app-wide singletons whose resources follow whichever component last called `bindX(...)`; data services also toast and (in `CustomerService.triggerDownload`) drive the DOM. The `…Silently` duplicates exist to work around this.
 
-7. **Guards run where there is no token.** `authGuard` calls `/verify-token` for every guarded route, including during per-request SSR and build-time prerendering, where `sessionStorage` does not exist; `run.sh` needs a TLS workaround for these server-side calls, and prerendered guarded pages are rendered without a session.
+7. **The server-side rendering does little.** Only `/login` is prerendered; every other page renders in the browser. `run.sh` still exports the API's certificate for Node, which no route needs now.
 
 8. **Duplication in SQL and across repositories.** `Customer_Get` repeats its projection three times, `Customer_List` repeats its filter, and several files are copied verbatim into sibling repositories.
 
@@ -740,7 +741,7 @@ Tests were updated for the new namespaces and login methods; tests for the crede
 
 ## Summary
 
-- **Architecture:** three-tier client–server — an Angular 22 SPA with SSR (prerendered and per-request routes), an ASP.NET Core (.NET 10) API in four projects with Clean Architecture dependency direction (`Domain` ← `BusinessLogic` ← `DataAccess`, `WebAPI` as composition root), and SQL Server reached only through stored procedures that also hold the lifecycle, uniqueness and stock rules.
+- **Architecture:** three-tier client–server — an Angular 22 SPA (`/login` prerendered, the rest rendered in the browser), an ASP.NET Core (.NET 10) API in four projects with Clean Architecture dependency direction (`Domain` ← `BusinessLogic` ← `DataAccess`, `WebAPI` as composition root), and SQL Server reached only through stored procedures that also hold the lifecycle, uniqueness and stock rules.
 - **Major patterns:** layered architecture with compile-time boundaries checked by architecture tests; one handler per action organized by feature; area repositories over stored procedures with an execute-around executor; connection factory; result-object envelope (`ResponseModel<T>`) mapped to Problem Details; options validation; middleware and interceptor pipelines; signal-based UI state with `httpResource`/`linkedSignal` and `bindX` services.
 - **Major principles:** dependency inversion at the business/data boundary; SRP and interface segregation at the handler and repository level; KISS in avoiding ORMs and state libraries; immutable read models; composition over inheritance.
 - **Strengths:** enforced and tested layer boundaries, feature-organized business logic, thin controllers, uniform and safe data access, strong database constraints and transactions, in-memory full-pipeline API tests with an endpoint-authorization check, fail-fast configuration, consistent UI loading and error handling, sound password and login handling.

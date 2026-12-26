@@ -2,7 +2,29 @@
 # Starts the local dev environment: starts the Azure SQL Database container
 # (compose.yaml), waits for it to accept connections, deploys the DB schema, then starts
 # the API (in the background) and the Angular dev server (in the foreground).
+# Options: -h, --help. Settings: the environment variables listed in usage() below.
 set -euo pipefail
+
+usage() {
+  echo "Usage: $0"
+  echo "Starts the database (Docker), the API and the Angular dev server. Ctrl+C stops the last two."
+  echo "Optional environment variables: SQL_PORT, SQL_SA_PASSWORD, SQL_DATABASE, SQL_CONTAINER_NAME,"
+  echo "SQL_IMAGE, API_URL (see README.md)."
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 API_PROJ_DIR="$ROOT_DIR/src/API/CustomerManagementSystemApi/CustomerManagementSystem.WebAPI"
@@ -48,8 +70,12 @@ cleanup() {
     wait "$API_PID" 2>/dev/null || true
   fi
 }
-# HUP too: closing the terminal window must not leave the API running in the background.
-trap cleanup EXIT INT TERM HUP
+# The signal traps exit, which runs the cleanup: a trap that only cleaned up would let the script
+# carry on after Ctrl+C. HUP too: closing the terminal window must not leave the API running.
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 # Pure-bash TCP probe (no nc/lsof dependency) so a stale process left over from a
 # crashed previous run, or an unrelated service, fails fast with a clear message
@@ -114,8 +140,8 @@ fail_sa_password() {
   echo "  - Re-run with the password it was created with:  SQL_SA_PASSWORD='<that password>' ./run.sh" >&2
   echo "    (or without SQL_SA_PASSWORD, if you never chose one: 'unset SQL_SA_PASSWORD')" >&2
   echo "  - Or start over. This DELETES THE DATABASES OF ALL THREE APPS that share the container" >&2
-  echo "    (customer, employee, Imalo), and anything you entered in them:" >&2
-  echo "      docker compose -p $SQL_CONTAINER_NAME down --volumes && ./run.sh" >&2
+  echo "    (customer, employee, Imalo), and anything you entered in them: delete the container '$SQL_CONTAINER_NAME'" >&2
+  echo "    and then its volume (in Docker Desktop, or with 'docker rm' and 'docker volume rm'), and re-run." >&2
   exit 1
 }
 
@@ -145,6 +171,9 @@ check_sql_settings() {
     exit 1
   fi
 }
+
+# dotnet looks for global.json from the current directory upwards, wherever this was started from.
+cd "$ROOT_DIR"
 
 echo "==> [1/7] Checking prerequisites"
 missing=()
@@ -247,7 +276,7 @@ if [[ -n "$status" ]]; then
   owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$SQL_CONTAINER_NAME" 2>/dev/null || true)"
   if [[ "$owner" != "$SQL_CONTAINER_NAME" ]]; then
     echo "There is already a container named '$SQL_CONTAINER_NAME' that compose.yaml didn't create, so this script won't touch it." >&2
-    echo "Use another name:  SQL_CONTAINER_NAME=azure-sql-dev ./run.sh" >&2
+    echo "Use another name:  SQL_CONTAINER_NAME=$SQL_CONTAINER_NAME-2 ./run.sh" >&2
     exit 1
   fi
 fi
@@ -414,9 +443,13 @@ echo "    API starting in background (pid $API_PID), logs: $API_LOG"
 echo -n "    Waiting for API to come up"
 api_ready=0
 for _ in $(seq 1 30); do
-  if curl -sk "$API_URL/health" >/dev/null 2>&1; then
+  if curl -sk --max-time 5 "$API_URL/health" >/dev/null 2>&1; then
     echo
     api_ready=1
+    break
+  fi
+  # A crash at startup is reported at once, not after the whole wait.
+  if ! kill -0 "$API_PID" 2>/dev/null; then
     break
   fi
   echo -n "."
@@ -432,13 +465,15 @@ fi
 
 if [[ "$api_ready" -ne 1 ]]; then
   echo
-  echo "The API did not answer at $API_URL/health within 60s." >&2
+  echo "The API did not answer at $API_URL/health in time." >&2
   show_log_tail "$API_LOG" 25
   exit 1
 fi
 
 echo "    API is up at $API_URL (Swagger UI: $API_URL/swagger)"
 
+# Only needed when a route that calls the API is rendered on the server. None is now
+# (src/UI/src/app/app.routes.server.ts); the rest of this comment is about such a route.
 # The Angular app runs server-side rendering, and guarded routes make a real fetch()
 # call to the API from Node during SSR. Node's fetch validates TLS certs against its
 # own CA store, which doesn't include the ASP.NET Core dev cert even when it's trusted

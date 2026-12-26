@@ -59,7 +59,7 @@ Also `src/UI/src/main.ts` and `server.ts`, the ESLint, Prettier and TypeScript c
 
 ### Identical in the customer and employee apps only
 
-`app.config.ts`, `app.html`, `app.css`, the auth pieces (`auth.guard`, `auth-token.interceptor`, `auth-error.interceptor`, `session-storage.service`,
+`app.config.ts`, `app.routes.server.ts` and its spec, `app.html`, `app.css`, the auth pieces (`auth.guard`, `auth-token.interceptor`, `auth-error.interceptor`, `session-storage.service`,
 `verify-token.service`, `interfaces/user-login-*.ts`, `interfaces/generic-response.ts`), `unsaved-changes.guard.ts`, `navbar.service`, `footer.service`,
 `charts/charts.component.css`, the `--chartColor1..8` values, and most CSS of the shared pages.
 

@@ -62,7 +62,7 @@ What's in it:
 
 Some details worth knowing:
 
-- **Server-side rendering (SSR):** the first page is rendered by a small Node/Express server, so you get HTML straight away rather than a blank page while JavaScript loads. Most pages are rendered ahead of time at build time; pages that depend on an ID in the URL (such as a single customer) are rendered on request.
+- **Server-side rendering (SSR):** a small Node/Express server delivers the app. The login page is built ahead of time, so it shows straight away; the pages behind the login are rendered in the browser, because only the browser knows who is signed in.
 - **Signals and "zoneless":** the UI uses Angular's newer reactive model (signals) instead of the older zone.js-based change detection. In practice this means the page updates exactly the parts that changed.
 - **Charts are hand-made:** there is no charting library. Bars, lines and donuts are drawn as SVG by the app's own components, which keeps the bundle small and gives full control over how they look.
 - **Health banner:** every 15 seconds the UI checks if the API is up, and shows an "API is not running" message if it isn't.
@@ -233,10 +233,12 @@ This one script:
 ### Build and test everything without starting anything
 
 ```bash
-./build.sh             # add --skip-tests to skip the test runs
+./build.sh             # build only
+./build-test.sh        # build, check and test; --skip-tests leaves out the tests
+./publish.sh           # the full check, then the release files in publish/
 ```
 
-It builds the API with warnings treated as errors, checks formatting, runs the .NET tests, builds the database project, then installs, lints, builds and tests the UI.
+`build-test.sh` builds the API with warnings treated as errors, the database project and the UI, then checks formatting, lints the UI and runs the .NET and UI tests.
 
 ### Useful addresses
 

@@ -17,6 +17,12 @@ export const authGuard: CanActivateFn = (): Observable<boolean> => {
 
   return verifyTokenService.isTokenValid().pipe(
     map((isTokenValid) => isTokenValid || redirectToLogin()),
-    catchError(() => of(redirectToLogin())),
+    // The API couldn't answer, so keep the session and open the page: it shows its own load error, and a later 401 still ends the session.
+    catchError(() =>
+      of(
+        sessionStorageService.getSessionAccessToken() !== null ||
+          redirectToLogin(),
+      ),
+    ),
   );
 };

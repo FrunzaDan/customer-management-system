@@ -18,7 +18,7 @@ This isn't usually run standalone in dev — use `./run.sh` from the repo root, 
 
 ## Formatting and linting
 
-`npm run format:check` (Prettier) and `npm run lint` (angular-eslint); `npm run format` rewrites files in place. The repo root `build.sh` runs the format check and lint before building.
+`npm run format:check` (Prettier) and `npm run lint` (angular-eslint); `npm run format` rewrites files in place. The repo root `build-test.sh` runs the format check and lint after building.
 
 ## Running unit tests
 

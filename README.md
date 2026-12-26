@@ -14,7 +14,7 @@ Customer Management System is a full-stack web app that lets a merchant manage c
 - **Charts and CSV export:** A charts page shows who the customers are, how the customer base has grown and what sells. The charts are the app's own SVG components, with no chart library. The customer list can be exported to CSV with the current filters and sort order applied.
 - **Test data generator:** The About page adds 50 demo customers with random purchases, so the lists and charts have something to show. Test customers skip the deactivate-before-delete rule, so they're easy to clean up.
 - **API health banner:** The UI polls the API's `/health` endpoint and shows an "API is not running" message when the backend is down, instead of failing silently.
-- **One-command scripts:** `run.sh` brings up the whole stack: the SQL Server container in Docker, the schema deployment, the API and the Angular dev server. `build.sh` builds and tests every layer (API, database project, UI) without starting any services, as a check before committing.
+- **One-command scripts:** `run.sh` brings up the whole stack: the SQL Server container in Docker, the schema deployment, the API and the Angular dev server. `build.sh` builds every layer (API, database project, UI), `build-test.sh` also checks and tests them, as a check before committing, and `publish.sh` makes the release files. None of the three starts any services.
 
 ---
 
@@ -77,10 +77,18 @@ Password:    Merchant123
 To build and test everything without starting any services:
 
 ```bash
-./build.sh
+./build-test.sh
 ```
 
-That restores and builds the .NET solution with warnings treated as errors, checks it with `dotnet format --verify-no-changes`, runs the xUnit tests, and builds the SQL project. For the UI it runs `npm ci`, the Prettier check, ESLint, the production build and the Vitest suite. Pass `--skip-tests` to skip both test steps.
+That runs `./build.sh`, which builds the .NET solution with warnings treated as errors, the SQL project, and the UI (`npm ci` and the production build). Then it checks the code with `dotnet format --verify-no-changes`, runs the xUnit tests, and runs the Prettier check, ESLint and the Vitest suite for the UI. Pass `--skip-tests` to skip both test steps, or run `./build.sh` to only build.
+
+To make the release files:
+
+```bash
+./publish.sh
+```
+
+That runs the full check (`--skip-checks` only builds), then puts the API, the database schema (`.dacpac`) and the UI with its SSR server in `publish/`, and prints how to start them. It deploys nothing. The settings in `publish/api/appsettings.json` are for local development: override the passwords and keys with environment variables such as `ConnectionStrings__Docker`.
 
 ---
 

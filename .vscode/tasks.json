@@ -11,14 +11,29 @@
     },
     {
       "label": "build.sh",
-      "detail": "Build and test everything; starts nothing",
+      "detail": "Build everything; no checks or tests",
       "type": "shell",
       "command": "./build.sh",
       "group": { "kind": "build", "isDefault": true },
       "problemMatcher": []
     },
     {
-      // Run from the repo root so global.json selects Microsoft Testing Platform, as the build script does.
+      "label": "build-test.sh",
+      "detail": "Build, check and test everything; starts nothing",
+      "type": "shell",
+      "command": "./build-test.sh",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "publish.sh",
+      "detail": "Full check, then the release files in publish/; deploys nothing",
+      "type": "shell",
+      "command": "./publish.sh",
+      "problemMatcher": []
+    },
+    {
+      // Run from the repo root so global.json selects Microsoft Testing Platform, as build-test.sh does.
       "label": "dotnet test",
       "detail": "API tests only",
       "type": "process",

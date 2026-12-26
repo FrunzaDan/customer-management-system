@@ -72,16 +72,24 @@
         <div class="card-body">
           <h2 class="card-title">Build &amp; run scripts</h2>
           <p class="card-text">
-            Two scripts at the repository root wrap all of the above so nothing
+            Four scripts at the repository root wrap all of the above so nothing
             needs to be pieced together by hand:
           </p>
           <ul>
             <li>
-              <code>./build.sh</code> — a CI-style, one-shot build: restores and
-              builds the .NET solution, runs its test suite, builds the SQL
-              database project, then installs, format-checks, builds and tests
-              the Angular app. It doesn't start anything; it just proves
-              everything compiles and the tests pass.
+              <code>./build.sh</code> — builds the .NET solution, the SQL
+              database project and the Angular app. It doesn't start anything;
+              it just proves everything compiles.
+            </li>
+            <li>
+              <code>./build-test.sh</code> — the full check: runs
+              <code>build.sh</code>, then the format checks, the linter and both
+              test suites. It needs no database.
+            </li>
+            <li>
+              <code>./publish.sh</code> — runs the full check, then puts the
+              release files (API, database schema and UI) in
+              <code>publish/</code>. It deploys nothing.
             </li>
             <li>
               <code>./run.sh</code> — the actual local dev environment. It makes
