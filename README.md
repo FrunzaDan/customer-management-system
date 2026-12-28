@@ -88,7 +88,7 @@ To make the release files:
 ./publish.sh
 ```
 
-That runs the full check (`--skip-checks` only builds), then puts the API, the database schema (`.dacpac`) and the UI with its SSR server in `publish/`, and prints how to start them. It deploys nothing. The settings in `publish/api/appsettings.json` are for local development: override the passwords and keys with environment variables such as `ConnectionStrings__Docker`.
+That builds everything (no checks or tests: run `./build-test.sh` first), then puts the API, the database schema (`.dacpac`) and the UI with its SSR server in `publish/`, and prints how to start them. It deploys nothing. The settings in `publish/api/appsettings.json` are for local development: override the passwords and keys with environment variables such as `ConnectionStrings__Docker`.
 
 ---
 

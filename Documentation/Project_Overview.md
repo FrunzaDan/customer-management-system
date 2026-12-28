@@ -235,7 +235,7 @@ This one script:
 ```bash
 ./build.sh             # build only
 ./build-test.sh        # build, check and test; --skip-tests leaves out the tests
-./publish.sh           # the full check, then the release files in publish/
+./publish.sh           # builds, then makes the release files in publish/
 ```
 
 `build-test.sh` builds the API with warnings treated as errors, the database project and the UI, then checks formatting, lints the UI and runs the .NET and UI tests.

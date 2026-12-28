@@ -1,7 +1,7 @@
 # Build and run
 
 Read when: building, starting the app, or a start-up, Docker, certificate or database problem.
-Last verified: 2026-12-26, 708c0121
+Last verified: 2026-12-28, 88162b37
 
 ## Files
 
@@ -35,7 +35,7 @@ look for the API; the API's own port comes from `launchSettings.json`.
 
 ## Release files (`publish.sh`)
 
-Runs `build-test.sh` (with `--skip-checks` only `build.sh`), then fills `publish/` (gitignored, replaced on every run) and prints how to start each part. There is no deploy target.
+Runs `build.sh` (no checks or tests: `build-test.sh` first), then fills `publish/` (gitignored, replaced on every run) and prints how to start each part. There is no deploy target.
 
 - **`api/`:** a framework-dependent Release build for any OS. Start it from inside `api/`, or it doesn't find `appsettings.json`. That file holds the local-dev `sa` password and JWT signing key:
   override `ConnectionStrings__Docker` and `Auth__SecureJwtKey`. `appsettings.<Environment>.json`, certificates and keys are left out.

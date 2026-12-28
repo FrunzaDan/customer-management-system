@@ -3,8 +3,8 @@
 #   publish/api/  the API, Release build; needs the ASP.NET Core runtime
 #   publish/db/   the database schema as a .dacpac, for sqlpackage
 #   publish/ui/   the Angular production build with its SSR server; needs only Node.js
-# Runs the full check (./build-test.sh) first.
-# Options: --skip-checks only builds first (./build.sh), without checks or tests; -h, --help.
+# Builds everything first (./build.sh). It runs no checks or tests: for those, run
+# ./build-test.sh first. Options: -h, --help.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -18,19 +18,16 @@ UI_PORT="4204"
 OUT_DIR="$ROOT_DIR/publish"
 
 usage() {
-  echo "Usage: $0 [--skip-checks]"
+  echo "Usage: $0   (checks and tests: ./build-test.sh)"
   echo "Makes the release files (API, database schema, UI) in publish/. Deploys nothing."
-  echo "  --skip-checks  only build first, without the checks and tests of ./build-test.sh"
 }
 
-SKIP_CHECKS=0
 for arg in "$@"; do
   case "$arg" in
     -h | --help)
       usage
       exit 0
       ;;
-    --skip-checks) SKIP_CHECKS=1 ;;
     *)
       echo "Unknown option: $arg" >&2
       usage >&2
@@ -49,13 +46,8 @@ trap 'exit 129' HUP
 # dotnet finds global.json (the pinned SDK) by walking up from the current directory.
 cd "$ROOT_DIR"
 
-if [[ "$SKIP_CHECKS" -eq 1 ]]; then
-  echo "==> [1/4] Building everything (build.sh; checks and tests skipped)"
-  "$ROOT_DIR/build.sh"
-else
-  echo "==> [1/4] Running the full check (build-test.sh)"
-  "$ROOT_DIR/build-test.sh"
-fi
+echo "==> [1/4] Building everything (build.sh)"
+"$ROOT_DIR/build.sh"
 
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR/db"

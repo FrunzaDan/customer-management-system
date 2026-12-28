@@ -27,7 +27,7 @@
     },
     {
       "label": "publish.sh",
-      "detail": "Full check, then the release files in publish/; deploys nothing",
+      "detail": "Build, then the release files in publish/; no checks or tests, deploys nothing",
       "type": "shell",
       "command": "./publish.sh",
       "problemMatcher": []
