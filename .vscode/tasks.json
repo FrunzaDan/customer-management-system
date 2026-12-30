@@ -26,8 +26,16 @@
       "problemMatcher": []
     },
     {
+      "label": "test.sh",
+      "detail": "Check and test everything, compiling only what changed; starts nothing",
+      "type": "shell",
+      "command": "./test.sh",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
       "label": "publish.sh",
-      "detail": "Build, then the release files in publish/; no checks or tests, deploys nothing",
+      "detail": "Build, then the release files in output/; no checks or tests, deploys nothing",
       "type": "shell",
       "command": "./publish.sh",
       "problemMatcher": []

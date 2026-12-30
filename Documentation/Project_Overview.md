@@ -210,7 +210,7 @@ The API sends one anonymous row per customer (status, gender, birth date, enroll
 - .NET 10 SDK (pinned in `global.json`)
 - Node.js 22, 24 or 26 with npm
 - Docker Desktop
-- A trusted dev certificate, once per machine: `dotnet dev-certs https --trust`
+- A trusted dev certificate: `run.sh` sets it up the first time (or run `dotnet dev-certs https --trust` once)
 
 ### Run everything
 
@@ -235,7 +235,8 @@ This one script:
 ```bash
 ./build.sh             # build only
 ./build-test.sh        # build, check and test; --skip-tests leaves out the tests
-./publish.sh           # builds, then makes the release files in publish/
+./test.sh              # check and test only, compiling just what changed
+./publish.sh           # builds, then makes the release files in output/
 ```
 
 `build-test.sh` builds the API with warnings treated as errors, the database project and the UI, then checks formatting, lints the UI and runs the .NET and UI tests.

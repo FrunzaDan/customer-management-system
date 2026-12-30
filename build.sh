@@ -6,6 +6,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/common.sh
+source "$ROOT_DIR/scripts/common.sh"
 API_SLN="$ROOT_DIR/src/API/CustomerManagementSystemApi/CustomerManagementSystem.slnx"
 DB_DIR="$ROOT_DIR/src/DB/CustomerManagement"
 DB_PROJ="CustomerManagement.sqlproj"
@@ -37,50 +39,33 @@ done
 # dotnet finds global.json (the pinned SDK) by walking up from the current directory.
 cd "$ROOT_DIR"
 
-echo "==> [1/5] Checking prerequisites"
-missing=()
-for cmd in dotnet node npm; do
-  command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
-done
-if [[ ${#missing[@]} -gt 0 ]]; then
-  echo "Missing required tool(s): ${missing[*]}" >&2
-  echo "  - .NET SDK: https://dotnet.microsoft.com/download" >&2
-  echo "  - Node.js (includes npm): https://nodejs.org/" >&2
-  exit 1
-fi
+step "[1/5] Checking prerequisites"
+need_dotnet_sdk
+need_node_for_angular
 
-# global.json pins the .NET SDK. Without a matching one every dotnet command fails with a
-# vague "A compatible .NET SDK was not found" (and 'dotnet --version' prints the installed
-# SDKs instead of one version), so check up front and say what to install.
-if ! sdk_version="$(dotnet --version 2>/dev/null)" ||
-  [[ ! "$sdk_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*$ ]]; then
-  required_sdk="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$ROOT_DIR/global.json" | head -1)"
-  echo "This repo needs the .NET SDK $required_sdk or a later ${required_sdk%.*}.x (see global.json), and it isn't installed." >&2
-  echo "Installed SDKs:" >&2
-  dotnet --list-sdks 2>/dev/null | sed 's/^/  /' >&2
-  echo "Download: https://dotnet.microsoft.com/download/dotnet/${required_sdk%.*}" >&2
-  exit 1
-fi
-
-echo "==> [2/5] Restoring .NET solution"
+step "[2/5] Restoring .NET solution" \
+  "usually this is the internet connection: check it."
 dotnet restore "$API_SLN"
 
-echo "==> [3/5] Building .NET solution"
+step "[3/5] Building .NET solution" \
+  "correct the errors listed above; warnings count as errors."
 # Warnings fail the build (Directory.Build.props does the same when CI=true).
 dotnet build "$API_SLN" --no-restore --configuration Debug -warnaserror
 
-echo "==> [4/5] Building database project"
+step "[4/5] Building database project" \
+  "correct the errors listed above."
 (
   cd "$DB_DIR"
   dotnet restore "$DB_PROJ"
   dotnet build "$DB_PROJ" --no-restore --configuration Debug
 )
 
-echo "==> [5/5] Installing dependencies and building the Angular app"
+step "[5/5] Installing dependencies and building the Angular app" \
+  "for a network error check the internet connection; otherwise correct the errors listed above."
 (
   cd "$UI_DIR"
   npm ci
   npm run build
 )
 
-echo "==> Build complete."
+finish "everything is built." "./run.sh starts the app, ./test.sh checks and tests it"

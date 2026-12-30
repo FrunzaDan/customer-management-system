@@ -72,7 +72,7 @@
         <div class="card-body">
           <h2 class="card-title">Build &amp; run scripts</h2>
           <p class="card-text">
-            Four scripts at the repository root wrap all of the above so nothing
+            Five scripts at the repository root wrap all of the above so nothing
             needs to be pieced together by hand:
           </p>
           <ul>
@@ -87,9 +87,13 @@
               test suites. It needs no database.
             </li>
             <li>
+              <code>./test.sh</code> — the same checks and tests, without the
+              full build.
+            </li>
+            <li>
               <code>./publish.sh</code> — builds everything, then puts the
               release files (API, database schema and UI) in
-              <code>publish/</code>. It deploys nothing.
+              <code>output/</code>. It deploys nothing.
             </li>
             <li>
               <code>./run.sh</code> — the actual local dev environment. It makes

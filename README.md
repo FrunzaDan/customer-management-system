@@ -14,7 +14,7 @@ Customer Management System is a full-stack web app that lets a merchant manage c
 - **Charts and CSV export:** A charts page shows who the customers are, how the customer base has grown and what sells. The charts are the app's own SVG components, with no chart library. The customer list can be exported to CSV with the current filters and sort order applied.
 - **Test data generator:** The About page adds 50 demo customers with random purchases, so the lists and charts have something to show. Test customers skip the deactivate-before-delete rule, so they're easy to clean up.
 - **API health banner:** The UI polls the API's `/health` endpoint and shows an "API is not running" message when the backend is down, instead of failing silently.
-- **One-command scripts:** `run.sh` brings up the whole stack: the SQL Server container in Docker, the schema deployment, the API and the Angular dev server. `build.sh` builds every layer (API, database project, UI), `build-test.sh` also checks and tests them, as a check before committing, and `publish.sh` makes the release files. None of the three starts any services.
+- **One-command scripts:** `run.sh` brings up the whole stack: the SQL Server container in Docker, the schema deployment, the API and the Angular dev server. `build.sh` builds every layer (API, database project, UI), `test.sh` checks and tests them, `build-test.sh` does both, as a check before committing, and `publish.sh` makes the release files. None of these starts any services.
 
 ---
 
@@ -34,7 +34,7 @@ Before running this project, ensure you have the following installed:
 - .NET 10 SDK (10.0.405 or newer, pinned in `global.json`)
 - Node.js `^22.22.3`, `^24.15.0` or `>=26` with npm
 - Docker Desktop with 4 GB of memory, or Docker Engine with the Compose plugin on Linux (runs the SQL Server container). On Windows, use WSL2 and run the scripts inside it.
-- A trusted ASP.NET Core dev certificate: `dotnet dev-certs https --trust` (once per machine)
+- A trusted ASP.NET Core dev certificate: `run.sh` sets it up the first time, or run `dotnet dev-certs https --trust` once
 
 `sqlpackage` is installed automatically as a global dotnet tool by `run.sh` if it is missing.
 
@@ -80,7 +80,7 @@ To build and test everything without starting any services:
 ./build-test.sh
 ```
 
-That runs `./build.sh`, which builds the .NET solution with warnings treated as errors, the SQL project, and the UI (`npm ci` and the production build). Then it checks the code with `dotnet format --verify-no-changes`, runs the xUnit tests, and runs the Prettier check, ESLint and the Vitest suite for the UI. Pass `--skip-tests` to skip both test steps, or run `./build.sh` to only build.
+That runs `./build.sh`, which builds the .NET solution with warnings treated as errors, the SQL project, and the UI (`npm ci` and the production build). Then it checks the code with `dotnet format --verify-no-changes`, runs the xUnit tests, and runs the Prettier check, ESLint and the Vitest suite for the UI. Pass `--skip-tests` to skip both test steps, or run `./build.sh` to only build, or `./test.sh` to only check and test.
 
 To make the release files:
 
@@ -88,7 +88,7 @@ To make the release files:
 ./publish.sh
 ```
 
-That builds everything (no checks or tests: run `./build-test.sh` first), then puts the API, the database schema (`.dacpac`) and the UI with its SSR server in `publish/`, and prints how to start them. It deploys nothing. The settings in `publish/api/appsettings.json` are for local development: override the passwords and keys with environment variables such as `ConnectionStrings__Docker`.
+That builds everything (no checks or tests: run `./build-test.sh` first), then puts the API, the database schema (`.dacpac`) and the UI with its SSR server in `output/`, and prints how to start them. It deploys nothing. The settings in `output/api/appsettings.json` are for local development: override the passwords and keys with environment variables such as `ConnectionStrings__Docker`.
 
 ---
 

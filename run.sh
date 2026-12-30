@@ -5,6 +5,10 @@
 # Options: -h, --help. Settings: the environment variables listed in usage() below.
 set -euo pipefail
 
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=scripts/common.sh
+source "$ROOT_DIR/scripts/common.sh"
+
 usage() {
   echo "Usage: $0"
   echo "Starts the database (Docker), the API and the Angular dev server. Ctrl+C stops the last two."
@@ -26,7 +30,6 @@ for arg in "$@"; do
   esac
 done
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 API_PROJ_DIR="$ROOT_DIR/src/API/CustomerManagementSystemApi/CustomerManagementSystem.WebAPI"
 API_PROJ="$API_PROJ_DIR/CustomerManagementSystem.WebAPI.csproj"
 API_LAUNCH_PROFILE="https"
@@ -70,12 +73,6 @@ cleanup() {
     wait "$API_PID" 2>/dev/null || true
   fi
 }
-# The signal traps exit, which runs the cleanup: a trap that only cleaned up would let the script
-# carry on after Ctrl+C. HUP too: closing the terminal window must not leave the API running.
-trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
-trap 'exit 129' HUP
 
 # Pure-bash TCP probe (no nc/lsof dependency) so a stale process left over from a
 # crashed previous run, or an unrelated service, fails fast with a clear message
@@ -175,34 +172,12 @@ check_sql_settings() {
 # dotnet looks for global.json from the current directory upwards, wherever this was started from.
 cd "$ROOT_DIR"
 
-echo "==> [1/7] Checking prerequisites"
-missing=()
-for cmd in dotnet node npm docker curl; do
-  command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
-done
-if [[ ${#missing[@]} -gt 0 ]]; then
-  echo "Missing required tool(s): ${missing[*]}" >&2
-  echo "  - .NET SDK: https://dotnet.microsoft.com/download" >&2
-  echo "  - Node.js (includes npm): https://nodejs.org/" >&2
-  echo "  - Docker Desktop: https://www.docker.com/products/docker-desktop/" >&2
-  echo "  - curl: install via your OS package manager" >&2
-  exit 1
-fi
+step "[1/7] Checking prerequisites"
+need_tools docker curl
+need_dotnet_sdk
+need_node_for_angular
 
 check_sql_settings
-
-# global.json pins the .NET SDK. Without a matching one every dotnet command fails with a
-# vague "A compatible .NET SDK was not found" (and 'dotnet --version' prints the installed
-# SDKs instead of one version), so check up front and say what to install.
-if ! sdk_version="$(cd "$ROOT_DIR" && dotnet --version 2>/dev/null)" ||
-  [[ ! "$sdk_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+[^[:space:]]*$ ]]; then
-  required_sdk="$(sed -nE 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p' "$ROOT_DIR/global.json" | head -1)"
-  echo "This repo needs the .NET SDK $required_sdk or a later ${required_sdk%.*}.x (see global.json), and it isn't installed." >&2
-  echo "Installed SDKs:" >&2
-  dotnet --list-sdks 2>/dev/null | sed 's/^/  /' >&2
-  echo "Download: https://dotnet.microsoft.com/download/dotnet/${required_sdk%.*}" >&2
-  exit 1
-fi
 
 # Checked now rather than at their own steps, so a leftover from an earlier run fails in
 # seconds instead of after the database deploy.
@@ -216,12 +191,16 @@ fi
 # The API only listens on HTTPS; without a trusted dev certificate the browser refuses
 # its calls before they ever reach it.
 if ! dotnet dev-certs https --check --trust >/dev/null 2>&1; then
+  echo "    First run: creating and trusting the HTTPS development certificate (the system may ask for your password)..."
+  dotnet dev-certs https --trust || true
+fi
+if ! dotnet dev-certs https --check --trust >/dev/null 2>&1; then
   echo "The ASP.NET Core HTTPS development certificate is missing or not trusted." >&2
   echo "Run 'dotnet dev-certs https --trust' once, then re-run this script." >&2
   exit 1
 fi
 
-echo "==> [2/7] Checking Docker"
+step "[2/7] Checking Docker"
 if ! docker_error="$(docker info 2>&1 >/dev/null)"; then
   if [[ "$docker_error" == *"permission denied"* ]]; then
     echo "Docker is installed, but your user isn't allowed to use it:" >&2
@@ -270,7 +249,7 @@ if [[ "$docker_memory" =~ ^[0-9]+$ ]] && ((docker_memory < 3500000000)); then
   echo "    or fail to start. In Docker Desktop: Settings > Resources." >&2
 fi
 
-echo "==> [3/7] Starting the database container ('$SQL_CONTAINER_NAME')"
+step "[3/7] Starting the database container ('$SQL_CONTAINER_NAME')"
 status="$(container_status)"
 if [[ -n "$status" ]]; then
   owner="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$SQL_CONTAINER_NAME" 2>/dev/null || true)"
@@ -327,7 +306,7 @@ fi
 
 mkdir -p "$RUN_DIR"
 
-echo "==> [4/7] Preparing database tooling"
+step "[4/7] Preparing database tooling"
 # Pinned to a version known to run against .NET runtimes commonly installed on this
 # machine; the latest sqlpackage release can require a newer runtime patch than what's
 # available, which fails at launch (not something a "wait longer" fix helps with).
@@ -352,7 +331,7 @@ if ! (cd "$DB_DIR" && dotnet build "$DB_PROJ" --configuration Debug); then
   exit 1
 fi
 
-echo "==> [5/7] Deploying database schema"
+step "[5/7] Deploying database schema"
 TARGET_CONN="Server=localhost,$SQL_PORT;Database=$SQL_DATABASE;User Id=sa;Password=$SQL_SA_PASSWORD;Encrypt=True;TrustServerCertificate=True"
 PUBLISH_LOG="$RUN_DIR/sqlpackage.log"
 
@@ -426,7 +405,7 @@ if [[ "$published" -ne 1 ]]; then
 fi
 echo "    Database schema is up to date."
 
-echo "==> [6/7] Starting API"
+step "[6/7] Starting API"
 # Checked in step 1 too; this catches something that took the port during the deploy.
 if port_in_use "$API_PORT"; then
   fail_port_in_use "$API_PORT" "API"
@@ -493,16 +472,7 @@ else
   rm -f "$DEV_CERT_PEM"
 fi
 
-echo "==> [7/7] Starting Angular dev server and opening the browser (Ctrl+C stops both)..."
+step "[7/7] Starting Angular dev server and opening the browser (Ctrl+C stops both)..."
 cd "$UI_DIR"
-# npm writes node_modules/.package-lock.json on every install, so a package-lock.json newer
-# than it means the dependencies changed (e.g. after a git pull) and need reinstalling.
-if [[ ! -f node_modules/.package-lock.json || package-lock.json -nt node_modules/.package-lock.json ]]; then
-  echo "    Installing npm packages (package-lock.json changed since the last install)..."
-  if ! npm ci; then
-    echo "npm ci failed; the error above says why. Usually it's no internet connection, or a Node.js" >&2
-    echo "version Angular doesn't support (this machine has $(node --version))." >&2
-    exit 1
-  fi
-fi
+npm_packages
 npm start -- --open
