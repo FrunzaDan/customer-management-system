@@ -10,8 +10,8 @@
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
         <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
         <PackageVersion Include="Microsoft.Extensions.Options" Version="10.0.16" />
-        <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
-        <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+        <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.26.0" />
+        <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.26.0" />
         <PackageVersion Include="Swashbuckle.AspNetCore.SwaggerUI" Version="11.0.1" />
         <!-- Transitive via Microsoft.Data.SqlClient; pinned past CVE-2026-70162 / CVE-2026-84008. -->
         <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
